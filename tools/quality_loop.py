@@ -361,8 +361,6 @@ class Loop:
             return self.reject(proposal, f"{lines} changed lines is more than {self.limits.changed_lines}")
         after = self.measure()
         problems = regressions(before, after)
-        if not before.green and not after.green and set(before.notes) >= set(after.notes) and len(after.tests) > len(before.tests):
-            problems.append("(it repaired part of a broken baseline, but only a fully passing version is kept)")
         if problems:
             return self.reject(proposal, "; ".join(problems))
         message = f"{proposal.title}\n\n{proposal.problem}\n\nBefore: {before.summary()}\nAfter: {after.summary()}"

@@ -1,12 +1,23 @@
 """Economic rules, one at a time."""
 
+import json
 from collections import Counter
 from decimal import Decimal
 
 import pytest
 from sqlalchemy import func, select
 
-from chaos.engine import closing, credit, economy, insolvency, labour, production, shopping, statements
+from chaos.engine import (
+    closing,
+    credit,
+    economy,
+    insolvency,
+    labour,
+    production,
+    reports,
+    shopping,
+    statements,
+)
 from chaos.engine.context import take_from_stock
 from chaos.ledger.archive import archive_lines
 from chaos.ledger.service import reconcile
@@ -416,6 +427,24 @@ def test_allocate_is_exact():
     for total in ("0.01", "100.00", "33.33"):
         parts = allocate(money(total), [Decimal(1), Decimal(1), Decimal(1)])
         assert sum(parts) == money(total)
+
+
+def test_reports_reveal_nothing_private_about_rivals(bench):
+    """Give one company unmistakable private figures and look for them in everybody else's report."""
+    secretive, others = bench.found(0), [bench.found(1), bench.found(2)]
+    bench.product(secretive)
+    bench.act(secretive, {"type": "set_strategy", "strategy": "SECRET-PLAN", "goals": ["SECRET-GOAL"]},
+              {"type": "take_loan", "amount": "1234.56", "term_days": 30},
+              {"type": "propose_investment", "company_id": others[0].id, "amount": "777.77", "message": "SECRET-OFFER"})
+    production.run_production(bench.ctx)
+    private = ["SECRET-PLAN", "SECRET-GOAL", str(bench.ctx.cash(secretive)), "1234.56"]
+    public = reports.public_information(bench.ctx)
+    own = json.dumps(reports.build_report(bench.ctx, secretive, public), default=str)
+    assert all(secret in own for secret in private[:3])
+    for rival in others:
+        text = json.dumps(reports.build_report(bench.ctx, rival, public), default=str)
+        assert [s for s in private if s in text] == []
+    assert "SECRET-OFFER" not in text and "777.77" not in text  # the offer was made to the other rival
 
 
 def test_companies_are_separate(bench):
