@@ -1,0 +1,9 @@
+.venv
+.env*
+**/__pycache__
+tests
+.pytest_cache
+.hypothesis
+.ruff_cache
+.mypy_cache
+quality
