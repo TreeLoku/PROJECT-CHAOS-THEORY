@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Schema } from "../api/client.ts";
 import { useApi } from "../api/hooks.ts";
-import { count, decimal, NONE, percent, words } from "../lib/format.ts";
-import { CeoLink, Choice, CompanyLink, Status } from "../ui/bits.tsx";
+import { count, duration, NONE, percent, usd, words } from "../lib/format.ts";
+import { CeoLink, Choice, CompanyLink, Source, Status } from "../ui/bits.tsx";
 import { Shares } from "../ui/charts.tsx";
 import { Decision } from "../ui/decisions.tsx";
 import { Button, Empty, Facts, Figures, Loaded, Page, Pane, Panes } from "../ui/layout.tsx";
@@ -13,36 +13,67 @@ type Agent = Schema<"AgentOut">;
 
 const CLOCK = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-function duration(ms: number | null): string {
-  if (ms === null) return NONE;
-  if (ms < 1) return "Under 1 ms";
-  return ms < 1000 ? `${count(ms)} ms` : `${decimal(ms / 1000, 1)} s`;
-}
-
-const usd = (value: string | number) => `$${decimal(Number(value), 2)}`;
-
 const COLUMNS: Column<Agent>[] = [
   { header: "Agent", cell: (a) => (a.ceo_id === null ? a.name : <CeoLink ceo={{ id: a.ceo_id, name: a.name }} />), sort: (a) => a.name, className: "whitespace-nowrap" },
   { header: "Company", cell: (a) => (a.company ? <CompanyLink company={a.company} /> : NONE), sort: (a) => a.company?.name, className: "whitespace-nowrap" },
   { header: "Now", cell: (a) => <Status value={a.status} />, sort: (a) => a.status },
   { header: "Since", cell: (a) => (a.status_since ? CLOCK.format(new Date(a.status_since)) : NONE), sort: (a) => a.status_since, className: "whitespace-nowrap tabular-nums" },
   { header: "Last decision", cell: (a) => (a.last_decision_day === null ? NONE : `Day ${a.last_decision_day}`), sort: (a) => a.last_decision_day, numeric: true },
+  { header: "Decided by", cell: (a) => (a.last_decision_source ? <Source value={a.last_decision_source} /> : NONE), sort: (a) => a.last_decision_source },
   { header: "Processing time", cell: (a) => duration(a.last_latency_ms), sort: (a) => a.last_latency_ms, numeric: true },
   { header: "Result", cell: (a) => (a.last_decision_status ? <Status value={a.last_decision_status} /> : NONE), sort: (a) => a.last_decision_status },
 ];
 
+/** Who takes the decisions now. Shown above everything else, so that a stand-in is never mistaken for a real model. */
+export function modeText(ai: Activity["ai"]): { title: string; text: string } {
+  const standIn = ai.fallback === "hold" ? "CEOs without an answer change nothing that day." : "The offline strategist decides for CEOs without an answer.";
+  switch (ai.mode) {
+    case "mock":
+      return { title: "Mock mode: no real AI is used.", text: "The offline strategist, a fixed set of rules, takes every new decision. It is free and uses no tokens." };
+    case "no_key":
+      return { title: "Real AI is configured, but no key is set.", text: `Set CHAOS_ANTHROPIC_API_KEY and restart. ${standIn}` };
+    case "budget_reached":
+      return { title: "The AI budget is reached.", text: `No new requests are made until there is budget again. ${standIn}` };
+    case "failing":
+      return { title: "Real AI is configured, but its requests fail.", text: `Last error: ${ai.last_error ?? "unknown"}. ${standIn}` };
+    case "waiting":
+      return { title: "Real AI is configured, but has not been used yet.", text: `${ai.model} is asked when the CEOs next decide, at 06:00 virtual time.` };
+    case "active":
+      return {
+        title: `Real AI is active: ${ai.model}.`,
+        text: ai.think_every_days === 1 ? "Every CEO asks it for a new decision each virtual day." : `Every CEO asks it for a new decision once per ${ai.think_every_days} virtual days, and keeps to that decision in between.`,
+      };
+  }
+}
+
+function Mode({ ai }: { ai: Activity["ai"] }) {
+  const { title, text } = modeText(ai);
+  const tone = ai.mode === "active" ? "bg-up" : ai.mode === "mock" || ai.mode === "waiting" ? "bg-line-strong" : "bg-warn";
+  return (
+    <p role="status" className="flex items-baseline gap-2.5 border-t border-line bg-raised px-4 py-3 md:px-6">
+      <span aria-hidden className={`size-2 shrink-0 ${tone}`} />
+      <span className="max-w-4xl"><strong>{title}</strong> {text}</span>
+    </p>
+  );
+}
+
 function Headline({ activity }: { activity: Activity }) {
+  const { decisions_by_source: by, total, decisions_by_status } = activity;
   const { executed = 0, rejected = 0, failed = 0, pending = 0 } = activity.actions_by_status;
-  const total = executed + rejected + failed + pending;
+  const actions = executed + rejected + failed + pending;
+  const decisions = Object.values(by).reduce((sum, n) => sum + n, 0);
   const thinking = activity.agents.filter((a) => a.status === "thinking").length;
-  const decisions = Object.values(activity.decisions_by_status).reduce((sum, n) => sum + n, 0);
   return (
     <Figures
-      columns="grid-cols-2 md:grid-cols-3 xl:grid-cols-6"
+      columns="grid-cols-2 lg:grid-cols-5"
       items={[
-        { label: "Agents thinking now", value: count(thinking), detail: `of ${activity.agents.length}` },
-        { label: "Pending decisions", value: count(activity.decisions_by_status.pending ?? 0), detail: `of ${count(decisions)} in total` },
-        { label: "Actions executed", value: count(executed), detail: total ? `${percent(executed / total)} of ${count(total)}` : "none yet" },
+        { label: "Real AI decisions", value: count(by.ai), detail: decisions ? `${percent((by.ai ?? 0) / decisions)} of ${count(decisions)}` : "none yet" },
+        { label: "Mock decisions", value: count(by.mock), detail: "offline strategist, as configured" },
+        { label: "Cached decisions", value: count(by.cached), detail: "kept to the last real AI decision" },
+        { label: "Fallback decisions", value: count(by.fallback), detail: "AI failed or had no budget" },
+        { label: "Failed AI requests", value: <span className={total.failed ? "text-down" : undefined}>{count(total.failed)}</span>, detail: `of ${count(total.requests)} requests` },
+        { label: "Pending decisions", value: count(decisions_by_status.pending ?? 0), detail: `${count(thinking)} of ${activity.agents.length} agents thinking now` },
+        { label: "Actions executed", value: count(executed), detail: actions ? `${percent(executed / actions)} of ${count(actions)}` : "none yet" },
         { label: "Actions failed", value: count(failed), detail: "allowed, but did not succeed" },
         { label: "Actions rejected", value: count(rejected), detail: "invalid or not allowed" },
         { label: "Actions pending", value: count(pending), detail: "waiting to be carried out" },
@@ -51,46 +82,54 @@ function Headline({ activity }: { activity: Activity }) {
   );
 }
 
+function usageFacts(u: Schema<"AiUsage">): [string, ReactNode][] {
+  return [
+    ["Requests", count(u.requests)],
+    ["Failed requests", <span key="failed" className={u.failed ? "text-down" : undefined}>{count(u.failed)}</span>],
+    ["Tokens in", count(u.input_tokens)],
+    ["Of which read from cache", count(u.cache_read_tokens)],
+    ["Tokens out", count(u.output_tokens)],
+    ["Estimated cost", usd(u.cost_usd)],
+    ["Average time per request", duration(u.requests ? u.latency_ms / u.requests : null)],
+  ];
+}
+
 function ProviderUse({ activity }: { activity: Activity }) {
-  const { usage, tokens_today, daily_token_budget, cost_total_usd, total_cost_budget_usd } = activity;
-  const offline = usage.length > 0 && usage.every((u) => u.provider === "mock");
+  const { usage, total, tokens_today, daily_token_budget, total_cost_budget_usd } = activity;
+  const spent = Number(total.cost_usd) + Number(total.assumed_cost_usd);
   return (
-    <Pane title="Models and budget" note={offline ? "All calls so far went to the offline strategist, which is free and uses no tokens." : undefined}>
-      <Shares
-        label="Budget used"
-        items={[
-          {
-            key: "tokens", name: `Tokens today, ${count(tokens_today)} of ${count(daily_token_budget)}`,
-            share: daily_token_budget ? tokens_today / daily_token_budget : 0,
-          },
-          {
-            key: "cost", name: `Total cost, ${usd(cost_total_usd)} of ${usd(total_cost_budget_usd)}`,
-            share: total_cost_budget_usd ? Number(cost_total_usd) / total_cost_budget_usd : 0,
-          },
-        ]}
-      />
-      {usage.length === 0 && <Empty>No model has been called yet.</Empty>}
+    <Pane title="AI use and budget" note="Tokens as reported by the provider, cost at its list prices in US dollars.">
+      {(usage.length > 0 || activity.ai.mode !== "mock") && (
+        <Shares
+          label="Budget used"
+          items={[
+            {
+              key: "tokens", name: `Tokens today, ${count(tokens_today)} of ${count(daily_token_budget)}`,
+              share: daily_token_budget ? tokens_today / daily_token_budget : 0,
+            },
+            {
+              key: "cost", name: `Total cost, ${usd(spent)} of ${usd(total_cost_budget_usd)}`,
+              share: total_cost_budget_usd ? spent / total_cost_budget_usd : 0,
+            },
+          ]}
+        />
+      )}
+      {total.assumed_requests > 0 && (
+        <p className="mt-3 text-sm text-muted">
+          The budget includes an assumed {count(total.assumed_tokens)} tokens and {usd(total.assumed_cost_usd)} for {count(total.assumed_requests)}{" "}
+          {total.assumed_requests === 1 ? "request" : "requests"} that ended without reported usage. The figures below leave them out.
+        </p>
+      )}
+      {usage.length === 0 && <div className="mt-4"><Empty>No real AI model has been called in this world, so token use and API cost are not applicable.</Empty></div>}
       {usage.map((u) => (
         <section key={`${u.provider} ${u.model} ${u.category}`} className="mt-5">
           <h3 className="font-semibold wrap-break-word">{u.model}</h3>
           <p className="text-sm text-muted">
-            {words(u.provider)} provider, used for {u.category === "ceo" ? "CEO decisions" : words(u.category).toLowerCase()}
+            {words(u.provider)}, used for {u.category === "ceo" ? "CEO decisions" : words(u.category).toLowerCase()}
           </p>
-          <Facts
-            items={[
-              ["Calls", count(u.calls)],
-              ["Failed calls", <span key="failures" className={u.failures ? "text-down" : undefined}>{count(u.failures)}</span>],
-              ["Tokens in", count(u.input_tokens)],
-              ["Tokens out", count(u.output_tokens)],
-              ["Cost", usd(u.cost_usd)],
-              ["Average time", duration(u.average_latency_ms)],
-            ]}
-          />
+          <Facts items={usageFacts(u)} />
         </section>
       ))}
-      <div className="mt-5 border-t border-line">
-        <Facts items={[["Decisions made by the fallback", count(activity.fallback_decisions)]]} />
-      </div>
     </Pane>
   );
 }
@@ -137,6 +176,7 @@ export function AgentActivity() {
       <Loaded query={query}>
         {(activity) => (
           <>
+            <Mode ai={activity.ai} />
             <div className="border-t border-line"><Headline activity={activity} /></div>
             <Panes columns="xl:grid-cols-[1fr_26rem]">
               <Pane title="Agents" flush>

@@ -1,6 +1,6 @@
 import type { Schema } from "../api/client.ts";
-import { decimal, words } from "../lib/format.ts";
-import { CeoLink, CompanyLink, Status } from "./bits.tsx";
+import { count, decimal, duration, usd, words } from "../lib/format.ts";
+import { CeoLink, CompanyLink, Source, Status } from "./bits.tsx";
 
 const list = (value: object | null) => (Array.isArray(value) ? value.map(String).join("; ") : JSON.stringify(value));
 
@@ -13,19 +13,39 @@ export function describe({ parameters, names }: Pick<Schema<"ActionOut">, "param
     .join(", ");
 }
 
-function duration(milliseconds: number): string {
-  return milliseconds < 100 ? `${milliseconds < 1 ? "under 1" : milliseconds} ms` : `${decimal(milliseconds / 1000, 1)} s`;
+type DecisionOut = Schema<"DecisionOut">;
+
+/** Who decided, in a sentence. A stand-in is never presented as a real model. */
+export function origin({ source, model, usage }: Pick<DecisionOut, "source" | "model" | "usage">): string {
+  if (source === "ai") return `Decided by ${usage?.model ?? model} through the ${words(usage?.provider ?? "AI")} API.`;
+  if (source === "mock") return "Decided by the offline strategist, not by an AI model.";
+  if (source === "cached") return "No new AI request: this CEO keeps to its last real AI decision.";
+  return usage ? `${words(usage.provider)} (${usage.model}) gave no usable answer, so the configured fallback applied.` : "No AI request was made, so the configured fallback applied.";
+}
+
+function Usage({ decision: { source, usage, latency_ms } }: { decision: DecisionOut }) {
+  if (!usage) return <>{source === "cached" ? "" : `Processing time ${duration(latency_ms)}. `}Tokens and API cost: not applicable.</>;
+  const measured = usage.requests > usage.assumed_requests;
+  return (
+    <>
+      {count(usage.requests)} {usage.requests === 1 ? "request" : "requests"}
+      {usage.failed > 0 && `, ${count(usage.failed)} failed`}, processing time {duration(usage.latency_ms)}.{" "}
+      {measured && `Tokens: ${count(usage.input_tokens)} in, ${count(usage.output_tokens)} out. Estimated cost ${usd(usage.cost_usd)}. `}
+      {usage.assumed_requests > 0 && `No usage reported for ${count(usage.assumed_requests)}; up to ${count(usage.assumed_tokens)} tokens and ${usd(usage.assumed_cost_usd)} assumed for the budget.`}
+    </>
+  );
 }
 
 /** One day's decision by a CEO: what they wanted, why, and what the engine did with each action. */
-export function Decision({ decision, showCeo = false }: { decision: Schema<"DecisionOut">; showCeo?: boolean }) {
+export function Decision({ decision, showCeo = false }: { decision: DecisionOut; showCeo?: boolean }) {
   return (
     <article className="py-4 first:pt-0">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
         <h3 className="font-semibold">
           Day {decision.day}: {words(decision.decision_type)}
         </h3>
-        <span className="text-sm">
+        <span className="flex gap-4 text-sm">
+          <Source value={decision.source} />
           <Status value={decision.status} />
         </span>
       </div>
@@ -42,7 +62,7 @@ export function Decision({ decision, showCeo = false }: { decision: Schema<"Deci
           {decision.outcome_score !== null && ` (score ${decimal(decision.outcome_score, 2)})`}
         </p>
       )}
-      {decision.error && <p className="mt-1 max-w-prose text-down">{decision.error}</p>}
+      {decision.error && <p className="mt-1 max-w-prose text-down">Reason: {decision.error}</p>}
       {decision.actions.length > 0 && (
         <ul className="mt-3 divide-y divide-line border-y border-line text-sm">
           {decision.actions.map((action) => (
@@ -57,8 +77,7 @@ export function Decision({ decision, showCeo = false }: { decision: Schema<"Deci
         </ul>
       )}
       <p className="narrow mt-2 text-sm text-muted">
-        Risk {decision.risk_assessment || "not stated"}. Decided by {decision.model || decision.provider}
-        {decision.used_fallback && " as a fallback"} in {duration(decision.latency_ms)}.
+        Risk {decision.risk_assessment || "not stated"}. {origin(decision)} <Usage decision={decision} />
       </p>
     </article>
   );

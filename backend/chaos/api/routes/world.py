@@ -125,6 +125,7 @@ def get_settings_view(session: Db, world: LiveWorld) -> SettingsOut:
             provider=s.ai_provider,
             api_key_configured=bool(s.anthropic_api_key and s.anthropic_api_key.get_secret_value()),
             ceo_model=s.ceo_model, news_model=s.news_model, ceo_effort=s.ceo_effort, news_effort=s.news_effort,
+            ceo_think_every_days=s.ceo_think_every_days, ai_fallback=s.ai_fallback,
             ai_news=s.ai_news, max_output_tokens=s.ai_max_output_tokens, timeout_seconds=s.ai_timeout_seconds,
             max_attempts=s.ai_max_attempts, concurrency=s.ai_concurrency,
             daily_token_budget=s.ai_daily_token_budget, total_cost_budget_usd=s.ai_total_cost_budget_usd,

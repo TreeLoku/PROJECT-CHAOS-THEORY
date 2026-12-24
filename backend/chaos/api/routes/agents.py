@@ -3,14 +3,14 @@
 from collections import defaultdict
 from collections.abc import Sequence
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query
-from sqlalchemy import func, select
-from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy import RowMapping, exists, func, select, tuple_
+from sqlalchemy.dialects.postgresql import aggregate_order_by, distinct_on
 from sqlalchemy.orm import Session
 
-from ...config import get_settings
+from ...config import Settings, get_settings
 from ...models import (
     Agent,
     AgentDecision,
@@ -29,22 +29,113 @@ from ..schemas import (
     ActionOut,
     AgentActivityOut,
     AgentOut,
+    AiMode,
+    AiUsage,
     CeoDetail,
     CeoMemoryOut,
     CeoRef,
     CeoSummary,
     DecisionOut,
     DecisionPage,
+    DecisionUsage,
     MemoryOut,
     ProviderUsage,
 )
 
 router = APIRouter()
 
+Mode = Literal["mock", "no_key", "budget_reached", "failing", "waiting", "active"]
+
 
 REFERENCES: dict[str, type[Product | Company | Supplier | Property]] = {
     "product_id": Product, "company_id": Company, "to_company_id": Company, "supplier_id": Supplier, "property_id": Property,
 }
+
+
+# The offline strategist is recorded as a call too, but it is not an AI request.
+REAL = AiCall.provider != "mock"
+_reported, _assumed = AiCall.usage_estimated.is_(False), AiCall.usage_estimated.is_(True)
+
+
+def _total(column: Any, condition: Any) -> Any:
+    return func.coalesce(func.sum(column).filter(condition), 0)
+
+
+USAGE = (
+    func.count().label("requests"),
+    func.count().filter(AiCall.ok.is_(False)).label("failed"),
+    _total(AiCall.input_tokens, _reported).label("input_tokens"),
+    _total(AiCall.output_tokens, _reported).label("output_tokens"),
+    _total(AiCall.cache_read_tokens, _reported).label("cache_read_tokens"),
+    _total(AiCall.cache_write_tokens, _reported).label("cache_write_tokens"),
+    _total(AiCall.cost_usd, _reported).label("cost_usd"),
+    func.coalesce(func.sum(AiCall.latency_ms), 0).label("latency_ms"),
+    func.count().filter(_assumed).label("assumed_requests"),
+    _total(AiCall.input_tokens + AiCall.output_tokens, _assumed).label("assumed_tokens"),
+    _total(AiCall.cost_usd, _assumed).label("assumed_cost_usd"),
+)
+
+
+def _usage(row: RowMapping) -> dict[str, Any]:
+    return {field: row[field] for field in AiUsage.model_fields}
+
+
+def _decision_usage(session: Session, world: World, rows: Sequence[AgentDecision]) -> dict[tuple[int, int], DecisionUsage]:
+    """What each of these decisions took, by agent and day. A CEO decides at most once a day."""
+    query = (
+        select(
+            AiCall.agent_id, AiCall.day, *USAGE,
+            func.max(AiCall.provider).label("provider"),
+            # A retry can end up at another model; the last one gave the answer.
+            func.array_agg(aggregate_order_by(AiCall.model, AiCall.id.desc())).label("models"),
+        )
+        .where(
+            AiCall.world_id == world.id, AiCall.category == "ceo", REAL,
+            tuple_(AiCall.agent_id, AiCall.day).in_([(d.agent_id, d.day) for d in rows]),
+        )
+        .group_by(AiCall.agent_id, AiCall.day)
+    )
+    return {
+        (r["agent_id"], r["day"]): DecisionUsage(provider=r["provider"], model=r["models"][0], **_usage(r))
+        for r in session.execute(query).mappings()
+    }
+
+
+def _latency(decision: AgentDecision, usage: dict[tuple[int, int], DecisionUsage]) -> int | None:
+    if decision.source == "cached":
+        return None  # nobody was asked
+    asked = usage.get((decision.agent_id, decision.day))
+    return asked.latency_ms if asked else decision.latency_ms
+
+
+def _mode(session: Session, world: World, settings: Settings, budget_full: bool) -> AiMode:
+    def answer(mode: Mode, error: str | None = None) -> AiMode:
+        return AiMode(
+            mode=mode, provider=settings.ai_provider, model=settings.ceo_model, last_error=error,
+            think_every_days=settings.ceo_think_every_days, fallback=settings.ai_fallback,
+        )
+
+    if settings.ai_provider == "mock":
+        return answer("mock")
+    if not (settings.anthropic_api_key and settings.anthropic_api_key.get_secret_value()):
+        return answer("no_key")
+    # Calls still in flight are held against the budget at their worst case, so it can be used up before the totals say so.
+    refused = session.scalar(
+        select(exists().where(
+            AgentDecision.world_id == world.id, AgentDecision.day == world.day, AgentDecision.source == "fallback",
+            AgentDecision.error.istartswith("AI budget"),
+        ))
+    )
+    if budget_full or refused:
+        return answer("budget_reached")
+    ceo_calls = select(AiCall).where(AiCall.world_id == world.id, AiCall.category == "ceo", REAL)
+    last = session.scalar(ceo_calls.order_by(AiCall.id.desc()).limit(1))
+    if last is None:
+        return answer("waiting")
+    # One bad answer is not an outage: only a day on which nothing succeeded is.
+    if session.scalar(select(ceo_calls.where(AiCall.day == last.day, AiCall.ok.is_(True)).exists())):
+        return answer("active")
+    return answer("failing", last.error)
 
 
 def _references(action: DecisionAction) -> list[tuple[str, int]]:
@@ -80,6 +171,7 @@ def _decisions(session: Session, world: World, rows: Sequence[AgentDecision]) ->
         select(DecisionAction).where(DecisionAction.decision_id.in_([d.id for d in rows])).order_by(DecisionAction.position)
     ).all()
     named = _names(session, world, stored)
+    usage = _decision_usage(session, world, rows)
     actions: dict[int, list[ActionOut]] = defaultdict(list)
     for a in stored:
         actions[a.decision_id].append(
@@ -92,8 +184,8 @@ def _decisions(session: Session, world: World, rows: Sequence[AgentDecision]) ->
         DecisionOut(
             id=d.id, ceo=ceos[d.agent_id], company=refs[d.company_id], day=d.day, status=d.status,
             decision_type=d.decision_type, reasoning_summary=d.reasoning_summary, expected_outcome=d.expected_outcome,
-            risk_assessment=d.risk_assessment, provider=d.provider, model=d.model, used_fallback=d.used_fallback,
-            error=d.error, latency_ms=d.latency_ms, outcome_score=d.outcome_score, outcome_summary=d.outcome_summary,
+            risk_assessment=d.risk_assessment, provider=d.provider, model=d.model, source=d.source,
+            usage=usage.get((d.agent_id, d.day)), error=d.error, latency_ms=d.latency_ms, outcome_score=d.outcome_score, outcome_summary=d.outcome_summary,
             created_at=d.created_at, actions=actions[d.id],
         )
         for d in rows
@@ -196,6 +288,7 @@ def get_activity(session: Db, world: LiveWorld, limit: Limit = 30) -> AgentActiv
             .ext(distinct_on(AgentDecision.agent_id)).order_by(AgentDecision.agent_id, AgentDecision.day.desc())
         )
     }
+    spent_on = _decision_usage(session, world, list(latest.values()))
     agents = []
     for agent, ceo, company_id in session.execute(
         select(Agent, Ceo, Company.id).outerjoin(Ceo, Ceo.id == Agent.ceo_id).outerjoin(Company, Company.ceo_id == Ceo.id)
@@ -206,8 +299,8 @@ def get_activity(session: Db, world: LiveWorld, limit: Limit = 30) -> AgentActiv
             AgentOut(
                 id=agent.id, kind=agent.kind, name=ceo.name if ceo else "News Director", ceo_id=agent.ceo_id,
                 company=refs.get(company_id), status=agent.status, status_since=agent.status_since,
-                last_decision_day=d.day if d else None, last_decision_status=d.status if d else None,
-                last_latency_ms=d.latency_ms if d else None,
+                last_decision_day=d.day if d else None, last_decision_status=d.status if d else None, last_decision_source=d.source if d else None,
+                last_latency_ms=_latency(d, spent_on) if d else None,
             )
         )
     decisions = session.execute(
@@ -219,35 +312,32 @@ def get_activity(session: Db, world: LiveWorld, limit: Limit = 30) -> AgentActiv
         .where(AgentDecision.world_id == world.id).group_by(DecisionAction.status)
     ).all()
     usage = [
-        ProviderUsage(
-            provider=r.provider, model=r.model, category=r.category, calls=r.calls, failures=r.failures,
-            input_tokens=int(r.input), output_tokens=int(r.output), cost_usd=r.cost, average_latency_ms=float(r.latency),
-        )
+        ProviderUsage(provider=r["provider"], model=r["model"], category=r["category"], **_usage(r))
         for r in session.execute(
-            select(
-                AiCall.provider, AiCall.model, AiCall.category, func.count().label("calls"),
-                func.count().filter(AiCall.ok.is_(False)).label("failures"), func.sum(AiCall.input_tokens).label("input"),
-                func.sum(AiCall.output_tokens).label("output"), func.sum(AiCall.cost_usd).label("cost"),
-                func.avg(AiCall.latency_ms).label("latency"),
-            )
-            .where(AiCall.world_id == world.id).group_by(AiCall.provider, AiCall.model, AiCall.category)
+            select(AiCall.provider, AiCall.model, AiCall.category, *USAGE)
+            .where(AiCall.world_id == world.id, REAL).group_by(AiCall.provider, AiCall.model, AiCall.category)
             .order_by(func.count().desc())
-        )
+        ).mappings()
     ]
+    total = AiUsage(**_usage(session.execute(select(*USAGE).where(AiCall.world_id == world.id, REAL)).mappings().one()))
     tokens_today = session.scalar(
         select(func.coalesce(func.sum(AiCall.input_tokens + AiCall.output_tokens), 0))
         .where(AiCall.world_id == world.id, AiCall.day == world.day)
     )
-    fallback = session.scalar(
-        select(func.count()).where(AgentDecision.world_id == world.id, AgentDecision.used_fallback.is_(True))
+    sources = counts(
+        session.execute(
+            select(AgentDecision.source, func.count()).where(AgentDecision.world_id == world.id).group_by(AgentDecision.source)
+        ).all()
     )
     recent = session.scalars(
         select(AgentDecision).where(AgentDecision.world_id == world.id).order_by(AgentDecision.id.desc()).limit(limit)
     ).all()
     settings = get_settings()
+    spent = total.cost_usd + total.assumed_cost_usd
+    full = int(tokens_today or 0) >= settings.ai_daily_token_budget or spent >= Decimal(str(settings.ai_total_cost_budget_usd))
     return AgentActivityOut(
-        agents=agents, decisions_by_status=counts(decisions), actions_by_status=counts(actions),
-        fallback_decisions=fallback or 0, usage=usage, tokens_today=int(tokens_today or 0),
-        daily_token_budget=settings.ai_daily_token_budget, cost_total_usd=sum((u.cost_usd for u in usage), Decimal(0)),
+        agents=agents, ai=_mode(session, world, settings, full), decisions_by_status=counts(decisions), actions_by_status=counts(actions),
+        decisions_by_source={source: sources.get(source, 0) for source in ("ai", "mock", "cached", "fallback")},
+        total=total, usage=usage, tokens_today=int(tokens_today or 0), daily_token_budget=settings.ai_daily_token_budget,
         total_cost_budget_usd=settings.ai_total_cost_budget_usd, recent_decisions=_decisions(session, world, recent),
     )

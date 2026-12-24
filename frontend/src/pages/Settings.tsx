@@ -186,6 +186,8 @@ function Configuration({ settings }: { settings: Schema<"SettingsOut"> }) {
           items={[
             ["Provider", ai.provider === "mock" ? "Mock strategist (offline, no cost)" : words(ai.provider)],
             ["API key", ai.api_key_configured ? "Configured" : "Not configured"],
+            ["New AI decision", ai.ceo_think_every_days === 1 ? "Every virtual day" : `Every ${ai.ceo_think_every_days} virtual days`],
+            ["When AI fails", ai.ai_fallback === "hold" ? "The CEO changes nothing" : "The offline strategist decides"],
             ["CEO model", `${ai.ceo_model}, ${ai.ceo_effort} effort`],
             ["News model", ai.ai_news ? `${ai.news_model}, ${ai.news_effort} effort` : "Off, articles use templates"],
             ["Token budget per virtual day", count(ai.daily_token_budget)],
