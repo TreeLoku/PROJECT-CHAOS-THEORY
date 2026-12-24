@@ -1,3 +1,4 @@
+import { lazy } from "react";
 import { Route, Routes } from "react-router";
 import { AgentActivity } from "./pages/AgentActivity.tsx";
 import { Ceo } from "./pages/Ceo.tsx";
@@ -13,7 +14,10 @@ import { Settings } from "./pages/Settings.tsx";
 import { Timeline } from "./pages/Timeline.tsx";
 import { TextLink } from "./ui/bits.tsx";
 import { Page } from "./ui/layout.tsx";
+import { Lazy } from "./ui/lazy.tsx";
 import { Shell } from "./ui/shell.tsx";
+
+const World = lazy(() => import("./world/index.tsx"));
 
 function NotFound() {
   return <Page title="Page not found" note={<TextLink to="/">Back to the overview</TextLink>}>{null}</Page>;
@@ -24,6 +28,7 @@ export function App() {
     <Routes>
       <Route element={<Shell />}>
         <Route index element={<Overview />} />
+        <Route path="world" element={<Lazy><World /></Lazy>} />
         <Route path="companies" element={<Companies />} />
         <Route path="companies/:id" element={<Company />} />
         <Route path="ceos" element={<Ceos />} />

@@ -14,10 +14,10 @@ from sqlalchemy import select, update
 
 from ..config import Settings, get_settings
 from ..db import transaction
-from ..models import Agent, AiCall, Event, NewsArticle, NewsArticleEvent
+from ..models import Agent, Event, NewsArticle, NewsArticleEvent
 from ..sanitize import clean_text
 from ..world.names import real_names
-from .budget import within_budget, worst_case
+from .budget import book, settle, within_budget, worst_case
 from .prompts import BLOCK_CLOSE, BLOCK_OPEN, data_block
 from .providers.claude import ClaudeJson
 from .realnames import names_one
@@ -161,23 +161,14 @@ def _polish(world_id: int, day: int, settings: Settings, claude: ClaudeJson | No
         if not within_budget(session, world_id, day, settings, reserved):
             return 0
         agent_id = session.scalar(select(Agent.id).where(Agent.world_id == world_id, Agent.kind == "news").limit(1))
+        call_id = book(session, world_id, agent_id, day, "news", REWRITER, settings.news_model, reserved)
 
     reply = (claude or ClaudeJson(settings)).complete(
         [SYSTEM], prompt, SCHEMA, model=settings.news_model, effort=settings.news_effort, max_tokens=MAX_OUTPUT_TOKENS
     )
-    if not reply.sent:
-        return 0
     accepted = {i: texts for i, texts in accept(sources, reply.data).items() if not names_one(" ".join(texts), real)}
     with transaction() as session:
-        session.add(
-            AiCall(
-                world_id=world_id, agent_id=agent_id, day=day, category="news", provider=reply.provider,
-                model=reply.model, ok=reply.error is None, error=reply.error, input_tokens=reply.input_tokens,
-                output_tokens=reply.output_tokens, cache_read_tokens=reply.cache_read_tokens,
-                cache_write_tokens=reply.cache_write_tokens, cost_usd=reply.cost_usd, usage_estimated=reply.usage_estimated,
-                latency_ms=reply.latency_ms,
-            )
-        )
+        settle(session, call_id, reply, reply.error or "")
         for article_id, (headline, body) in accepted.items():
             session.execute(
                 update(NewsArticle)

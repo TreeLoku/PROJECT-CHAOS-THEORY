@@ -198,6 +198,14 @@ class OpenMarket(Strict):
     parent_market: Key
 
 
+class VisitBusiness(Strict):
+    """Go and see another company: `observe` what its shop offers, or `network` with its CEO to build trust."""
+
+    type: Literal["visit_business"]
+    company_id: Id
+    purpose: Literal["observe", "network"]
+
+
 class PayDividend(Strict):
     type: Literal["pay_dividend"]
     amount: Euro
@@ -239,7 +247,7 @@ Action = Annotated[
     EstablishCompany | SetStrategy | CreateProduct | SetPrice | SetProduction | DiscontinueProduct | InvestResearch
     | LaunchMarketing | Hire | Dismiss | AdjustSalaries | BuyMaterials | NegotiateSupplier | TakeLoan | RepayLoan
     | LeaseProperty | EndLease | ExpandRegion | OpenMarket | PayDividend | ProposePartnership | ProposeInvestment
-    | ProposeAcquisition | RespondProposal,
+    | ProposeAcquisition | RespondProposal | VisitBusiness,
     Field(discriminator="type"),
 ]
 action_adapter: TypeAdapter[Action] = TypeAdapter(Action)

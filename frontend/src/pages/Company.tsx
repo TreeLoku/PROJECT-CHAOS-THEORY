@@ -3,7 +3,7 @@ import { useParams, useSearchParams } from "react-router";
 import { ApiError, type Schema } from "../api/client.ts";
 import { useApi, useFeed } from "../api/hooks.ts";
 import { NONE, count, decimal, hour, euros, percent, price, relative, words } from "../lib/format.ts";
-import { CeoLink, Change, Choice, CompanyLink, Meter, RangeChoice, Signed, Status, TextLink } from "../ui/bits.tsx";
+import { CeoLink, Change, Choice, CompanyLink, Meter, RangeChoice, Signed, Status, TextLink, WorldLink } from "../ui/bits.tsx";
 import { SERIES, Shares, TimeChart } from "../ui/charts.tsx";
 import { EventList } from "../ui/history.tsx";
 import { Empty, Facts, Figures, LoadOlder, Loaded, Page, Pane, Panes } from "../ui/layout.tsx";
@@ -592,7 +592,7 @@ function Profiled({ company }: { company: Detail }) {
     );
   }
   return (
-    <Page title={company.name} note={<Introduction company={company} />}>
+    <Page title={company.name} note={<Introduction company={company} />} actions={<WorldLink show="company" id={company.id} />}>
       <Headline company={company} />
       <div className="border-b border-line px-4 pt-3 pb-2 md:px-6">
         <Choice label="Section" value={tab} options={[...TABS]} onChange={(value) => setParams({ tab: value }, { replace: true })} />

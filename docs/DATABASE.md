@@ -9,9 +9,12 @@ PostgreSQL 17. The schema is defined by the models in `backend/chaos/models` and
 |---|---|
 | World | `worlds`, `regions`, `markets`, `market_prices`, `resources`, `brands`, `brand_days`, `suppliers`, `supplier_contracts`, `properties` |
 | Money | `entities`, `bank_accounts`, `ledger_accounts`, `journal_entries`, `journal_lines`, `journal_lines_archive`, `ledger_checkpoints`, `transactions`, `loans`, `company_finances` |
-| Business | `companies`, `ceos`, `company_regions`, `products`, `inventory`, `employees`, `customers`, `shareholders`, `investments`, `partnerships`, `proposals`, `relationships` |
+| Business | `companies`, `ceos`, `company_regions`, `products`, `inventory`, `employees`, `customers`, `shareholders`, `investments`, `partnerships`, `proposals`, `relationships`, `visits` |
 | Agents | `agents`, `company_reports`, `agent_decisions`, `decision_actions`, `agent_memories`, `ai_calls` |
 | History | `events`, `news_articles`, `news_article_events`, `economy_snapshots`, `simulation_ticks`, `audit_logs` |
+
+A row in `visits` is one trip of a CEO: a place (exactly one of a property, supplier, region or institution), a start and an end
+tick, the decision behind it and what came of it. `properties` remembers the last tenant and the day it left.
 
 Every row belongs to one world. At most one world is live; a reset archives it and creates a new one, so nothing is lost.
 

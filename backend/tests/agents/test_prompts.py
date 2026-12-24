@@ -35,7 +35,7 @@ def check(node: dict) -> int:
 
 
 def test_schema_uses_only_supported_keywords_and_requires_everything():
-    assert check(output_schema()) == 1 + len(ACTION_CLASSES) == 25
+    assert check(output_schema()) == 1 + len(ACTION_CLASSES) == 26
 
 
 def test_schema_copies_are_independent():

@@ -15,7 +15,7 @@ STEPS = {
     0: "1 advance time; 2 world events; 3 conditions; 4 consumer demand; 5 markets",
     5: "6 company reports",
     6: "7 decisions collected; 8 validate; 9 resolve conflicts; 10 execute and produce",
-    **{hour: "11 customer purchases" for hour in range(8, 22)},
+    **{hour: "11 customer purchases, CEO visits" for hour in range(8, 22)},
     22: "12 salaries and operating costs; 13 interest and tax",
     23: "14 finances; 15 valuations; 16 relationships, reputation and memory; 17 news; 18 milestones; 19 snapshot; 20 publish",
 }
@@ -42,6 +42,7 @@ def run_tick(session, world: World, tick: int) -> None:
         production.run_production(ctx)
     elif 8 <= ctx.hour < 22:
         shopping.process_purchases(ctx)
+        actions.hold_meetings(ctx)
     elif ctx.hour == 22:
         closing.close_operating_costs(ctx)
         closing.close_interest_and_tax(ctx)
