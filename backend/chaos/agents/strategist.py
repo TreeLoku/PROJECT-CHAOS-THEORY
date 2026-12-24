@@ -65,7 +65,8 @@ class Strategist:
         self.profit = self._average("net_profit")
         self.revenue = self._average("revenue")
         self.fixed = max(num(self.finance.get("daily_fixed_costs")), 25.0)
-        self.dues = num(self.finance.get("unpaid_obligations")) + num(self.finance.get("tax_due"))
+        self.overdue = num(self.finance.get("unpaid_obligations"))
+        self.dues = self.overdue + num(self.finance.get("tax_due"))
         self.cash = num(self.finance.get("cash"))
         self.reserve = self.style.reserve_days * self.fixed + self.dues
         self.wallet = self.cash - self.reserve
@@ -109,12 +110,12 @@ class Strategist:
 
     @property
     def healthy(self) -> bool:
-        return self.company["status"] == "active" and not self.dues and self.cash > self.reserve
+        return self.company["status"] == "active" and not self.overdue and self.cash > self.reserve
 
     # --- estimates -------------------------------------------------------------------------------------------
 
     def fair_price(self, market: Mapping[str, Any], tier: str) -> float:
-        return num(market["reference_price"]) * self.level * TIER_PRICE[tier]
+        return num(market["reference_price"]) * TIER_PRICE[tier]  # published at today's price level
 
     def floor_price(self, market: Mapping[str, Any], tier: str) -> float:
         """Below this a unit does not pay for its materials and the hours that go into it."""
@@ -175,10 +176,12 @@ class Strategist:
     def _plan_founding(self) -> None:
         market = self.rank_markets()[0][1]
         frugal = self.who.financial_discipline / 100
+        # Eleven others are looking for a studio on the same day: where few are free, one may come too late.
+        studios = {v["region"]: int(v["count"]) for v in self.public.get("vacant_properties", []) if v["kind"] == "studio"}
         region = max(
-            self.regions.values(),
+            [x for k, x in self.regions.items() if studios.get(k)] or list(self.regions.values()),
             key=lambda x: num(x["population_share"]) * num(x["income_index"]) ** (1.5 if "premium" in self.style.tiers else 0.5)
-            / num(x["rent_index"], 1.0) ** (0.2 + 0.6 * frugal) * self.rng.uniform(0.75, 1.25),
+            / num(x["rent_index"], 1.0) ** (0.2 + 0.6 * frugal) * min(1.0, 0.25 + studios.get(x["key"], 0) / 12) * self.rng.uniform(0.75, 1.25),
         )
         taken = {c["name"] for c in self.rivals}
         names = [n for n in self.style.brands if n not in taken] or [f"{self.who.name} & Company"]
@@ -338,9 +341,9 @@ class Strategist:
         needed, available = self._hours_needed(), self.hours
         best = max((self._worth_per_hour(p) for p in self.products), default=0.0)
         labour = self.public.get("labour", {})
-        salary = num(labour.get("median_expectation"), 80.0) * self.style.salary
+        salary = self._salary_offer(labour)
         deficit = needed - available
-        if deficit > 0.35 * SHIFT and best * SHIFT * 0.9 > salary and int(labour.get("unemployed", 1)) > 0:
+        if deficit > 0.35 * SHIFT and best * SHIFT * 0.8 > salary:
             appetite = 0.5 + self.tendency("expansion_appetite")
             count = min(math.ceil(deficit / SHIFT * min(appetite, 1.0)), 2 + round(6 * appetite))
             fee = num(self.costs.get("hiring_fee"))
@@ -359,6 +362,14 @@ class Strategist:
         elif self.style.salary > 1.08 and self.healthy and headcount and self.profit > 0.3 * self.fixed and self.every(21, "raise"):
             self.add(15, "adjust_salaries", "Good people should share in a good month.", "growth", percent=3.0)
         self._drop_spare_lease(headcount, capacity)
+
+    def _salary_offer(self, labour: Mapping[str, Any]) -> float:
+        """What it takes to hire today. With nobody looking for work, people have to be won from other employers."""
+        average = num(self.economy.get("average_salary"), 85.0)
+        if int(labour.get("unemployed") or 0) >= 10:
+            return (num(labour.get("median_expectation")) or 0.9 * average) * self.style.salary
+        failed = sum(a.type == "hire" and a.status == "failed" for d in self.brief.decisions[-4:] for a in d.actions)
+        return average * (self.style.salary + 0.02 + 0.05 * failed)
 
     def _worth_per_hour(self, p: Mapping[str, Any]) -> float:
         return (num(p["price"]) / self.tax - num(p.get("unit_material_cost"))) / max(num(p.get("labour_hours_per_unit")), 0.05)
@@ -468,8 +479,11 @@ class Strategist:
             offers = [s for s in self.public.get("suppliers", []) if s["resource"] == key]
             if offers:
                 supplier = min(offers, key=lambda s: (num(s["unit_price"]), s["name"]))
+                weight = min(1.0, 4 * volume / max(num(supplier.get("available_today")), 1))
+                refusals = sum(a.type == "negotiate_supplier" and a.status == "failed" for d in self.brief.decisions for a in d.actions)
+                ask = (3 + 6 * weight) * self.style.discount_ask / 10 * self.rng.uniform(0.75, 1.1) * 0.6**refusals
                 self.add(42, "negotiate_supplier", f"We use {volume:.0f} units of {key} a day. That volume deserves a better price.", "deal",
-                         supplier_id=supplier["id"], discount_pct=round(self.style.discount_ask * self.rng.uniform(0.7, 1.1), 1),
+                         supplier_id=supplier["id"], discount_pct=round(max(ask, 1.0), 1),
                          daily_volume=max(1, round(volume * 0.8)), term_days=30)
                 break
         stock = {x["resource"]: num(x["quantity"]) for x in self.ops.get("materials", [])}
@@ -553,11 +567,12 @@ class Strategist:
             limit = 0.08 + 0.3 * deal + (0.25 if not self.healthy else 0.0) - 0.15 * self.style.dividend
             fine = stake <= limit and trust > 25
             return fine, f"{sender} offers {amount:.0f} NCR for about {stake:.0%} of the company. {'We can use the capital' if fine else 'Too much of us for too little'}."
-        premium = 1.25 + 0.6 * self.who.competitiveness / 100
+        # A founder sells a healthy company only for far more than it is worth on paper.
+        premium = 2.5 + 1.5 * self.who.competitiveness / 100
         if self.company["status"] == "distressed" or self.cash < 2 * self.fixed:
-            premium = 0.7
-        elif self.profit < 0:
-            premium -= 0.35
+            premium = 0.8
+        elif self.profit < 0 and self.cash < -25 * self.profit:  # the money runs out within a month
+            premium = 1.3
         fine = amount >= premium * value
         return fine, f"{sender} bids {amount:.0f} NCR for a company worth {value:.0f}. {'That is a price to accept' if fine else 'We are not for sale at that price'}."
 
@@ -567,13 +582,14 @@ class Strategist:
         s, deal = self.style, self.tendency("deal_appetite")
         open_offers = {p["to_company_name"] for p in self.brief.report.get("proposals_sent", []) if p["status"] == "pending"}
         rebuffed = {p["to_company_name"] for p in self.brief.report.get("proposals_sent", []) if p["status"] == "rejected" and p["day"] > self.day - 15}
+        # A rival that turned us down is left alone for a while.
         live = [c for c in self.rivals if c["status"] in ("active", "distressed") and c["name"] not in open_offers and c.get("markets")]
         mine = {p["market"] for p in self.products}
-        if s.acquire * (0.5 + deal) > 0.3 and self.every(4, "buyout"):
-            targets = [c for c in live if num(c["valuation"]) > 0 and self.wallet > 1.5 * num(c["valuation"]) + 1500 and c["name"] not in rebuffed]
+        if s.acquire * (0.5 + deal) > 0.3 and self.day > 25 and self.every(20, "buyout"):
+            targets = [c for c in live if num(c["valuation"]) > 0 and self.wallet > 2.2 * num(c["valuation"]) + 1500 and c["name"] not in rebuffed]
             if targets:
                 weak = min(targets, key=lambda c: (c["status"] != "distressed", not mine & set(c["markets"]), num(c["reputation"]), c["name"]))
-                offer = num(weak["valuation"]) * ((0.8 if weak["status"] == "distressed" else 1.3) + 0.35 * deal)
+                offer = num(weak["valuation"]) * ((0.8 if weak["status"] == "distressed" else 1.5) + 0.8 * deal)
                 if self.spend(offer):
                     self.add(52, "propose_acquisition", f"{weak['name']} would be worth more as part of us.", "deal",
                              company_id=weak["id"], amount=ncr(offer), message="Join us while the offer stands.")

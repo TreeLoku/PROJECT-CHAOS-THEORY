@@ -120,6 +120,10 @@ class Ledger:
     def equity(self, entity_id: int) -> Decimal:
         return sum((self.balance(entity_id, c) for c, t in ACCOUNT_TYPES.items() if t in ("asset", "liability")), ZERO)
 
+    def tangible_equity(self, entity_id: int) -> Decimal:
+        """Equity without stakes in other companies and goodwill, which two companies could otherwise pump up together."""
+        return self.equity(entity_id) - self.balance(entity_id, "investments") - self.balance(entity_id, "goodwill")
+
     def money_supply(self) -> Decimal:
         return sum((b for (_, code), b in self._balances.items() if code == "cash"), ZERO)
 

@@ -87,22 +87,22 @@ def _rules() -> str:
 An action is a request. The economic engine checks it, carries it out if the rules and your cash allow, and works out sales, profit and valuation. You cannot declare results, move money directly or change the past.
 
 How the economy works
-- Until your company is established the only useful action is establish_company, which names it, leases a studio in the home region and picks a first market. Products, staff and loans come after that.
+- Until your company is established the only useful action is establish_company, which names it, leases a studio in the home region and picks a first market. It fails where no studio is vacant, so check public.vacant_properties first. You can launch a product and advertise on the same day.
 - A company sells only in the regions where it is present (company.regions). expand_region adds one for a fee.
 - Product tiers:
 {tiers}
-- The founder gives {HOURS_PER_DAY} labour hours a day for free. Each production worker adds about {HOURS_PER_DAY} more, scaled by productivity; operations staff raise the output of the whole team by up to 30%. A unit needs the market's labour_hours times the tier factor. A production target beyond the available hours is not met, and premises cap how many people you can employ.
+- The founder gives {HOURS_PER_DAY} labour hours a day for free. Each production worker adds about {HOURS_PER_DAY} more, scaled by productivity; operations staff raise the output of the whole team by about 8% each, up to 35%, which pays off once the team is large. A unit needs the market's labour_hours times the tier factor. A production target beyond the available hours is not met, and premises cap how many people you can employ.
 - Production targets stand until changed. Materials are bought automatically at the cheapest supplier with the cash left after a day's payroll. Production pauses once stock reaches {STOCK_LIMIT_DAYS} days of the target. Unsold goods in a perishable market are lost every night.
 - Households choose between your products, your rivals' and an incumbent brand that sells at the market's reference price. A lower price, higher quality, better reputation, more awareness and loyalty from past satisfaction all help; how much price and quality count differs per market. Customers who find nothing in stock buy elsewhere (unmet_demand_yesterday).
 - Shelf prices include sales tax, so you keep price / (1 + sales_tax_rate). That has to cover materials, wages, rent and everything else.
 - New companies are nearly unknown. Marketing raises awareness with diminishing returns, and awareness fades by about 3% a day.
-- Research raises one product's quality, with diminishing returns.
+- Research raises one product's quality, with diminishing returns. Research staff improve all products a little every day; sales staff raise awareness a little every day.
 - Wages, rent, interest and tax fall due whether or not you sell anything. finance.runway_days shows how long your cash lasts. Unpaid obligations put the company in arrears, and arrears that last lead to bankruptcy.
 - The bank lends at most finance.credit_limit, at finance.loan_daily_rate per day.
 - Deals with other companies need the consent of the other CEO. Offers you receive are in proposals_received, and lapse after a few days.
 
 Deciding
-- Give at most {MAX_ACTIONS} actions, in the order they should happen: cash spent by the first is gone for the next. An empty list means holding course, which is a sound choice when nothing needs to change.
+- Give at most {MAX_ACTIONS} actions. They share one pot of cash, and the engine settles income, cuts and commitments before new spending: loans and dismissals first, then leases, hiring and launches, then prices, research and marketing, and offers to other companies and dividends last. An empty list means holding course, which is a sound choice when nothing needs to change.
 - Use only ids and keys that appear in the report. The amounts are yours to choose.
 - Let your character, your goals and your own past results lead you. Other CEOs see the same public figures; copying the obvious move is rarely an advantage.
 - reasoning_summary: two or three plain sentences with the figures that mattered. expected_outcome: something the coming days can prove right or wrong.

@@ -117,7 +117,8 @@ def _create_properties(session: Session, wid: int, regions: dict, population: in
     rows = []
     for region in regions.values():
         for kind, (label, capacity, rent, per_100) in catalog.PROPERTY_KINDS.items():
-            count = max(3 if kind != "factory" else 2, round(region.population_share * population / 100 * per_100))
+            floor = {"studio": 12, "factory": 2}.get(kind, 3)  # every founder can start where they like
+            count = max(floor, round(region.population_share * population / 100 * per_100))
             for number in range(1, count + 1):
                 rows.append(
                     {

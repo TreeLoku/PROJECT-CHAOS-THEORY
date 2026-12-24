@@ -284,10 +284,14 @@ def invest_research(ctx: Context, company: Company, act: a.InvestResearch) -> st
     team = sum(e.productivity for e in ctx.staff[company.id] if e.role == "research")
     scale = max(1.0, float(ctx.markets[product.market_id].reference_price) / 150) ** 0.5
     luck = ctx.rng("research", ctx.ceos[company.ceo_id].name, product.name).uniform(0.6, 1.4)
-    gain = 7.0 * math.sqrt(float(act.amount) / 1000) / scale * (1 - product.quality / 100) * (1 + 0.15 * min(team, 6)) * luck
+    # Returns diminish over the whole day's budget, so splitting it into many small actions brings nothing.
+    before = ctx.research_today[product.id]
+    ctx.research_today[product.id] += float(act.amount)
+    effort = math.sqrt(before + float(act.amount)) - math.sqrt(before)
+    gain = 7.0 * effort / math.sqrt(1000) / scale * (1 - product.quality / 100) * (1 + 0.15 * min(team, 6)) * luck
     gain = min(gain, 12.0)
     product.quality = round(min(98.0, product.quality + gain), 2)
-    company.innovation = round(min(100.0, company.innovation + math.sqrt(float(act.amount)) / 25), 2)
+    company.innovation = round(min(100.0, company.innovation + effort / 25), 2)
     if gain >= 5:
         ctx.event("breakthrough", "company", f"{company.name} makes a leap with {product.name}",
                   f"Research lifts quality by {gain:.1f} points to {product.quality:.0f}.", company=company,
@@ -526,8 +530,8 @@ def open_market(ctx: Context, company: Company, act: a.OpenMarket) -> str:
 def pay_dividend(ctx: Context, company: Company, act: a.PayDividend) -> str:
     if ctx.cash(company) < act.amount:
         raise short_of_cash(act.amount, ctx.cash(company))
-    if ctx.ledger.equity(company.entity_id) - act.amount < Decimal(10_000):
-        raise Refused("dividends may only be paid from profit above the founding capital")
+    if ctx.ledger.tangible_equity(company.entity_id) - act.amount < ctx.ledger.owed(company.entity_id, "capital"):
+        raise Refused("dividends may only be paid from profit, never from the capital that shareholders paid in")
     if company.days_in_arrears:
         raise Refused("obligations come before dividends")
     deals.distribute_to_shareholders(ctx, company, act.amount, "dividend")

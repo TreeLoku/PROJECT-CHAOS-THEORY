@@ -34,6 +34,7 @@ def run_tick(session, world: World, tick: int) -> None:
         economy.update_conditions(ctx)
         economy.calculate_demand(ctx)
         economy.update_markets(ctx)
+        production.review_contracts(ctx)
     elif ctx.hour == DECISION_HOUR - 1:
         reports.write_reports(ctx)
     elif ctx.hour == DECISION_HOUR:

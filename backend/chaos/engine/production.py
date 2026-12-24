@@ -3,12 +3,15 @@
 import math
 from decimal import Decimal
 
-from ..ledger.service import Line
-from ..models import Company, Product, Resource
+from sqlalchemy import func, select
+
+from ..ledger.service import Line, Movement
+from ..models import Company, Product, Resource, Transaction
 from ..money import ZERO, money
 from .context import Context, take_from_stock
 
 HOURS_PER_DAY = 8
+REVIEW_DAYS = 7
 TIERS = {
     # tier: (launch cost, base quality, labour multiplier, material multiplier)
     "economy": (Decimal(300), 38.0, 0.80, 0.80),
@@ -46,8 +49,14 @@ def buy_materials(ctx: Context, company: Company, resource: Resource, quantity: 
         if units <= 0:
             continue
         cost = price * units
-        ctx.pay(company.entity_id, supplier.entity_id, cost, "inventory", "revenue", "materials",
-                f"{units} units of {resource.name} from {supplier.name}")
+        ctx.ledger.post(
+            "materials", f"{units} units of {resource.name} from {supplier.name}",
+            [
+                Line(company.entity_id, "inventory", cost), Line(company.entity_id, "cash", -cost),
+                Line(supplier.entity_id, "cash", cost), Line(supplier.entity_id, "revenue", -cost),
+            ],
+            [Movement(company.entity_id, supplier.entity_id, cost, "materials", quantity=units)],
+        )
         stock = ctx.stock(company.id, resource_id=resource.id)
         stock.quantity += units
         stock.total_cost += cost
@@ -55,6 +64,28 @@ def buy_materials(ctx: Context, company: Company, resource: Resource, quantity: 
         budget -= cost
         bought += units
     return bought
+
+
+def review_contracts(ctx: Context) -> None:
+    """A supplier ends a discount after a week in which the customer bought less than half of the promised volume."""
+    for contract in list(ctx.contracts):
+        if ctx.day - contract.start_day < REVIEW_DAYS:
+            continue
+        company = ctx.companies[contract.company_id]
+        supplier = next(s for s in ctx.suppliers if s.id == contract.supplier_id)
+        bought = ctx.session.scalar(
+            select(func.coalesce(func.sum(Transaction.quantity), 0)).where(
+                Transaction.payer_entity_id == company.entity_id, Transaction.payee_entity_id == supplier.entity_id,
+                Transaction.kind == "materials", Transaction.day >= ctx.day - REVIEW_DAYS,
+            )
+        ) or 0
+        if bought * 2 >= contract.daily_volume * REVIEW_DAYS:
+            continue
+        contract.end_day = ctx.day - 1
+        ctx.contracts.remove(contract)
+        ctx.event("contract_ended", "deal", f"{supplier.name} ends its contract with {company.name}",
+                  f"{company.name} promised to buy {contract.daily_volume:,} units a day but bought {bought:,} in {REVIEW_DAYS} days.",
+                  company=company)
 
 
 def labour_hours(ctx: Context, company: Company) -> float:

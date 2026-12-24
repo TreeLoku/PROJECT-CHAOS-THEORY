@@ -43,6 +43,7 @@ class Context:
         self.session, self.world, self.tick = session, world, tick
         self.day, self.hour = tick // 24 + 1, tick % 24
         self._ledger: Ledger | None = None
+        self.research_today: dict[int, float] = defaultdict(float)  # spent per product; survives a refused action
 
     @property
     def ledger(self) -> Ledger:
