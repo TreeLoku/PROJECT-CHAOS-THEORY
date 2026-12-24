@@ -112,13 +112,17 @@ def run_incumbent_labour_market(ctx: Context) -> None:
 
     rng = ctx.rng("incumbent-labour")
     people = [e for e in staff if e.employer == "general"]
+    idle = [e for e in staff if e.status == "unemployed"]
     payroll = sum((e.salary for e in people), ZERO)
     cash = ctx.ledger.cash(ctx.general)
-    if people and cash < payroll * 5:
-        for person in rng.sample(people, max(1, len(people) // 60)):
+    for person in people:  # ordinary turnover, faster when incumbents are short of money
+        if rng.random() < (0.018 if cash < payroll * 5 else 0.004):
             release(ctx, person)
-    elif cash > payroll * 7:
-        idle = [e for e in staff if e.status == "unemployed"]
-        for person in rng.sample(idle, min(len(idle), max(1, len(staff) // 80))) if idle else []:
+    # Matching people to jobs gets harder as fewer are looking, which leaves some unemployment even in good times.
+    workforce = ctx.workforce
+    rate = len(idle) / workforce
+    if idle and cash > payroll * 5:
+        openings = min(len(idle), round(workforce * 0.012 * min(1.5, rate / 0.06) ** 2))
+        for person in rng.sample(idle, openings):
             person.status, person.employer, person.role = "employed", "general", "staff"
             person.salary, person.hired_day = money(person.salary_expectation * Decimal("1.05")), ctx.day

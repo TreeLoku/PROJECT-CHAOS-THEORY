@@ -129,7 +129,7 @@ def _history(ctx: Context, company: Company) -> list[dict[str, Any]]:
 
 def _products(ctx: Context, company: Company, products: list) -> list[dict[str, Any]]:
     week = {
-        product_id: (int(units), amount) for product_id, units, amount in ctx.session.execute(
+        product_id: (int(units or 0), amount) for product_id, units, amount in ctx.session.execute(
             select(Transaction.product_id, func.sum(Transaction.quantity), func.sum(Transaction.amount))
             .where(Transaction.payee_entity_id == company.entity_id, Transaction.kind == "sale", Transaction.day >= ctx.day - 7)
             .group_by(Transaction.product_id)

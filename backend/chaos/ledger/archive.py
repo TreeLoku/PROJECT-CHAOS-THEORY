@@ -28,18 +28,20 @@ def archive_lines(session: Session, world_id: int, keep_days: int) -> int:
         ),
         args,
     )
-    moved = session.execute(
+    moved = session.scalar(
         text(
             """
             with old as (
                 delete from journal_lines l using entities e
                 where e.id = l.entity_id and e.world_id = :w and l.day <= :cutoff returning l.*
+            ), moved as (
+                insert into journal_lines_archive (id, entry_id, account_id, entity_id, day, debit, credit)
+                select id, entry_id, account_id, entity_id, day, debit, credit from old returning 1
             )
-            insert into journal_lines_archive (id, entry_id, account_id, entity_id, day, debit, credit)
-            select id, entry_id, account_id, entity_id, day, debit, credit from old
+            select count(*) from moved
             """
         ),
         args,
-    ).rowcount
+    )
     session.execute(text("select set_config('chaos.archiving', 'off', true)"))
-    return moved
+    return moved or 0
