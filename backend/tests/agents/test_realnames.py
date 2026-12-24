@@ -21,6 +21,16 @@ def test_names_are_found_as_whole_words_in_any_usual_spelling():
     assert not names_one("anything", ())
 
 
+def test_spellings_that_people_and_models_use_are_caught():
+    brands = {"IKEA", "H&M", "Albert Heijn", "Apple"}
+    for text in ("ikea", "IKEAs", "Ikéa", "I.K.E.A.", "Ikea24", "H and M", "h & m", "AlbertHeijn", "albert-heijn", "Apple's"):
+        assert names_one(f"like {text} does", brands), text
+    for text in ("an apple a day", "pineapples", "them and me", "Albert and Heidi"):
+        assert not names_one(text, brands), text
+    assert names_one("apple juice bar", brands, strict=True)
+    assert neutral("Cafés like Ikéa, and H and M's.", {"public": {"suppliers": [{"name": "IKEA"}, {"name": "H&M"}]}}) == "Cafés like a supplier, and a supplier's."
+
+
 def test_prose_loses_real_names_and_names_are_left_for_the_engine():
     answer = {
         "decision_type": "growth", "reasoning_summary": "Shell cheats, and Timber & Sons is slow.", "expected_outcome": "Møbelhus fails.",
