@@ -334,7 +334,9 @@ class _Night:
         actor = self.everyone.get(company_id)
         if actor is None:
             return
-        name, target = actor.ceo.name, action.parameters.get("company_id")
+        # Actions are kept as they were written, so an id can be anything.
+        name, (target, product_id) = actor.ceo.name, (
+            x if isinstance(x, int) else 0 for x in map(action.parameters.get, ("company_id", "product_id")))
         if action.type == "propose_acquisition":
             self.feel(target, company_id, -12, f"{name} tried to buy my company")
         elif action.type == "visit_business" and action.parameters.get("purpose") == "network" and target in self.everyone:
@@ -343,7 +345,7 @@ class _Night:
             self.lift(company_id, 10)
             self.lift(target, 8)
         elif action.type == "set_price":
-            product = self.ctx.products.get(action.parameters.get("product_id") or 0)
+            product = self.ctx.products.get(product_id)
             if product is None or product.status != "active":
                 return
             for one in self.everyone.values():
