@@ -27,7 +27,10 @@ def client(database: str) -> Iterator[TestClient]:
 
 def test_committed_changes_reach_the_browser_and_rolled_back_ones_do_not(client: TestClient, world_id: int) -> None:
     with client.websocket_connect("/api/live") as socket:
-        assert socket.receive_json() == {"type": "hello"}
+        first = socket.receive_json()
+        if first == {"type": "resync"}:  # the listener connected in the same instant
+            first = socket.receive_json()
+        assert first == {"type": "hello"}
         for _ in range(100):
             if hub.listening:
                 break

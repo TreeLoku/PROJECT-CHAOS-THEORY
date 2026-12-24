@@ -110,7 +110,7 @@ def forbidden(files: list[str]) -> list[str]:
 
 def clean_environment(**extra: str) -> dict[str, str]:
     """The current environment without anything that looks like a secret or points at a real database."""
-    return {k: v for k, v in os.environ.items() if not SECRET_NAMES.search(k) and not k.startswith("CHAOS_")} | extra
+    return {k: v for k, v in os.environ.items() if not SECRET_NAMES.search(k) and not k.startswith(("CHAOS_", "GIT_CONFIG"))} | extra
 
 
 class Shell:
