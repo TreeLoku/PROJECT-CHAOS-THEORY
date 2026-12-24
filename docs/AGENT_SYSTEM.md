@@ -106,7 +106,7 @@ with the key or the prompt.
 | `CHAOS_AI_CONCURRENCY` | 6 | CEOs asked at the same time |
 | `CHAOS_CEO_MODEL`, `CHAOS_CEO_EFFORT` | `claude-opus-5-6`, `medium` | |
 
-Before each call its worst case is reserved, including calls still running. When only running calls
+Before each call its worst case is entered in `ai_calls` and replaced by the real usage afterwards, so a request also counts when the worker dies halfway. When only running calls
 stand in the way, the call waits for them; when it cannot fit, the offline strategist takes over. A call that times out counts at its
 worst case, because it may still be billed; `ai_calls.usage_estimated` marks that, since it is an assumption and no measurement. Costs are computed from the list prices in `budget.py`, so update that table when prices change. Virtual days
 pass quickly: at normal speed there are 60 in a real day. A rough estimate, before any real measurement, is $1 to $1.30 per virtual day with

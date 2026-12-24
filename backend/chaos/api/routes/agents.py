@@ -10,6 +10,7 @@ from sqlalchemy import RowMapping, exists, func, select, tuple_
 from sqlalchemy.dialects.postgresql import aggregate_order_by, distinct_on
 from sqlalchemy.orm import Session
 
+from ...agents.budget import UNFINISHED
 from ...config import Settings, get_settings
 from ...models import (
     Agent,
@@ -54,6 +55,8 @@ REFERENCES: dict[str, type[Product | Company | Supplier | Property]] = {
 
 # The offline strategist is recorded as a call too, but it is not an AI request.
 REAL = AiCall.provider != "mock"
+# A request is entered before it is sent. Until its answer is in, it has not failed.
+FINISHED = AiCall.error.is_distinct_from(UNFINISHED)
 _reported, _assumed = AiCall.usage_estimated.is_(False), AiCall.usage_estimated.is_(True)
 
 
@@ -63,7 +66,7 @@ def _total(column: Any, condition: Any) -> Any:
 
 USAGE = (
     func.count().label("requests"),
-    func.count().filter(AiCall.ok.is_(False)).label("failed"),
+    func.count().filter(AiCall.ok.is_(False), FINISHED).label("failed"),
     _total(AiCall.input_tokens, _reported).label("input_tokens"),
     _total(AiCall.output_tokens, _reported).label("output_tokens"),
     _total(AiCall.cache_read_tokens, _reported).label("cache_read_tokens"),
@@ -128,7 +131,7 @@ def _mode(session: Session, world: World, settings: Settings, budget_full: bool)
     )
     if budget_full or refused:
         return answer("budget_reached")
-    ceo_calls = select(AiCall).where(AiCall.world_id == world.id, AiCall.category == "ceo", REAL)
+    ceo_calls = select(AiCall).where(AiCall.world_id == world.id, AiCall.category == "ceo", REAL, FINISHED)
     last = session.scalar(ceo_calls.order_by(AiCall.id.desc()).limit(1))
     if last is None:
         return answer("waiting")
