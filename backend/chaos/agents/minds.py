@@ -436,7 +436,7 @@ class _Night:
             return "angry"
         if m.needs.company < 25 and one.character.needs.get("company", 1.0) >= 0.8:
             return "lonely"
-        if m.needs.novelty < 22 and one.character.needs.get("novelty", 1.0) >= 0.8:
+        if m.needs.novelty < 22 and one.swing < 4 and one.character.needs.get("novelty", 1.0) >= 0.8:
             return "restless"
         if happy < 42 or (m.confidence <= 20 and one.swing < 0):
             return "gloomy" if m.stress < 40 else "worried"

@@ -563,14 +563,15 @@ class _Recorder:
             self.diary(agent, before, mind)
 
     def diary(self, agent: Agent, before: Mind, mind: Mind) -> None:
+        """Of little weight while it is short-term: the state itself is in every prompt, and must not crowd out what the CEO did."""
         for outing in before.today:
             if felt := next((f for f in mind.feelings if f.company_id == outing.with_company_id and f.day == self.day and f.why.startswith("We ")), None):
-                self.add(agent, "short", "relationship", f"{felt.why}, {felt.ceo} and I", 0.4, [f"company:{felt.company_id}", "private"])
+                self.add(agent, "short", "relationship", f"{felt.why}, {felt.ceo} and I", 0.25, [f"company:{felt.company_id}", "private"])
         for old in (p for p in mind.past_goals if p.day == self.day):
             text = {"reached": "I reached my goal", "missed": "I missed my goal", "dropped": "I gave up my goal"}[old.result]
             self.add(agent, "long", "success" if old.result == "reached" else "failure", f"{text}: {old.label}", 0.7, ["goal", f"goal:{old.kind}"])
         if mind.goal and mind.goal.started_day == self.day + 1:
-            self.add(agent, "short", "strategy", f"I set myself a goal: {mind.goal.label}. {mind.goal.why}", 0.6, ["goal", f"goal:{mind.goal.kind}"])
+            self.add(agent, "short", "strategy", f"I set myself a goal: {mind.goal.label}. {mind.goal.why}", 0.3, ["goal", f"goal:{mind.goal.kind}"])
 
 
 def record_day(ctx: Context) -> None:

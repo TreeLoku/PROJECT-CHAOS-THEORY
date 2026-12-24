@@ -106,7 +106,7 @@ export function CeoPanel({ id, state: { city: state }, city, clock, status }: Hu
             <Facts
               items={[
                 ...(ceo.mind.goal ? [["Personal goal", ceo.mind.goal.label] as [string, string]] : []),
-                ...ceo.mind.today.map((plan): [string, string] => [hour(plan.start_hour), outing(ceo.mind!, plan)]),
+                ...ceo.mind.today.map((plan): [string, string] => [`${ceo.mind!.day >= state.day ? "Tomorrow, " : ""}${hour(plan.start_hour)}`, outing(ceo.mind!, plan)]),
                 ...closest(ceo.mind, 3).map((f): [string, string] => [f.ceo, words(f.label)]),
               ]}
             />

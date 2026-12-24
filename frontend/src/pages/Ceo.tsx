@@ -81,7 +81,7 @@ function InnerLife({ mind }: { mind: Mind }) {
               <>
                 <p>{goal.label}</p>
                 <p className="mb-2 text-muted">{goal.why}. Until day {goal.due_day}.</p>
-                <Meters items={[{ label: "Progress, %", value: goal.progress * 100 }]} />
+                <Meter label="Progress in percent" value={goal.progress * 100} />
               </>
             ) : <Empty>No goal at the moment.</Empty>}
             {mind.past_goals.length > 0 && (
