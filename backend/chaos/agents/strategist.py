@@ -114,7 +114,7 @@ class Strategist:
     # --- estimates -------------------------------------------------------------------------------------------
 
     def fair_price(self, market: Mapping[str, Any], tier: str) -> float:
-        return num(market["reference_price"]) * self.level * TIER_PRICE[tier]
+        return num(market["reference_price"]) * TIER_PRICE[tier]  # published at today's price level
 
     def floor_price(self, market: Mapping[str, Any], tier: str) -> float:
         """Below this a unit does not pay for its materials and the hours that go into it."""
@@ -468,8 +468,11 @@ class Strategist:
             offers = [s for s in self.public.get("suppliers", []) if s["resource"] == key]
             if offers:
                 supplier = min(offers, key=lambda s: (num(s["unit_price"]), s["name"]))
+                weight = min(1.0, 4 * volume / max(num(supplier.get("available_today")), 1))
+                refusals = sum(a.type == "negotiate_supplier" and a.status == "failed" for d in self.brief.decisions for a in d.actions)
+                ask = (3 + 6 * weight) * self.style.discount_ask / 10 * self.rng.uniform(0.75, 1.1) * 0.6**refusals
                 self.add(42, "negotiate_supplier", f"We use {volume:.0f} units of {key} a day. That volume deserves a better price.", "deal",
-                         supplier_id=supplier["id"], discount_pct=round(self.style.discount_ask * self.rng.uniform(0.7, 1.1), 1),
+                         supplier_id=supplier["id"], discount_pct=round(max(ask, 1.0), 1),
                          daily_volume=max(1, round(volume * 0.8)), term_days=30)
                 break
         stock = {x["resource"]: num(x["quantity"]) for x in self.ops.get("materials", [])}
