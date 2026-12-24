@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../App.tsx";
+import { waiting } from "../ui/decisions.tsx";
 import { Lazy } from "../ui/lazy.tsx";
 import { togglePick } from "./Leaderboard.tsx";
 import { modeText } from "./AgentActivity.tsx";
@@ -278,4 +279,11 @@ it("keeps the menu when a page breaks", () => {
   const Broken = () => { throw new Error("no WebGL"); };
   render(<Lazy><Broken /></Lazy>);
   expect(screen.getByRole("alert").textContent).toContain("This page could not be shown");
+});
+
+it("says when a pending talk is decided", () => {
+  const visit = { start_tick: 24 + 14, end_tick: 24 + 15, status: "planned" as const };
+  expect(waiting({ status: "pending", visit })).toBe("The visit starts at 14:00. It is decided when it ends at 15:00.");
+  expect(waiting({ status: "pending", visit: { ...visit, status: "under_way" } })).toContain("going on now");
+  expect(waiting({ status: "executed", visit })).toBeNull();
 });

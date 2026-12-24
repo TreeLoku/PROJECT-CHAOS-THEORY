@@ -375,6 +375,18 @@ class EmployeeOut(Out):
 # --- CEOs and agents ----------------------------------------------------------------------------------------
 
 
+Hour = Annotated[int, Field(description="On the scale of current_tick: virtual hours since the start")]
+VisitStatus = Literal["planned", "under_way", "completed", "cancelled"]
+
+
+class ActionVisit(Out):
+    """When the CEO goes there. A talk stays pending, and is decided by the engine when the visit ends."""
+
+    start_tick: Hour
+    end_tick: Hour
+    status: VisitStatus
+
+
 class ActionOut(BaseModel):
     position: int
     type: str
@@ -382,6 +394,7 @@ class ActionOut(BaseModel):
     names: dict[str, str] = Field(description="Names for the ids in `parameters`, by parameter")
     status: str
     detail: str
+    visit: ActionVisit | None = Field(description="Null for an action that needs no visit")
 
 
 Source = Literal["ai", "mock", "cached", "fallback"]
@@ -705,7 +718,6 @@ class LeaderboardOut(BaseModel):
 # --- the city ------------------------------------------------------------------------------------------------
 
 Place = Annotated[str, Field(description="property:ID, supplier:ID, arcade:REGION_ID, bank or city_hall")]
-Hour = Annotated[int, Field(description="On the scale of current_tick: virtual hours since the start")]
 
 
 class CityProperty(Out):
@@ -717,7 +729,7 @@ class CityProperty(Out):
     daily_rent: Decimal
     company_id: int | None = Field(description="Null while the building is vacant")
     leased_day: int | None
-    last_company: Ref | None = Field(description="Who left this building last. Null until the simulation records it")
+    last_company: Ref | None = Field(description="Who left this building last")
     vacated_day: int | None
     staff: int
 
@@ -782,9 +794,9 @@ class Visit(BaseModel):
     start_tick: Hour
     end_tick: Hour
     purpose: str
-    status: Literal["planned", "under_way", "completed", "cancelled"]
+    status: VisitStatus
     outcome: str | None = Field(description="What the simulation did, null until the visit is completed")
-    other_ceo_id: int | None
+    other_ceo_id: int | None = Field(description="The host of a meeting, who is there too. Their own list does not repeat it")
 
 
 class CityCeo(Ref):
@@ -795,7 +807,7 @@ class CityCeo(Ref):
     latest_decision: CityDecision | None
     mood: Literal["good", "bad"] | None = Field(description="From the newest good or bad event at the company in the last 6 hours")
     mood_event: MoodEvent | None
-    visits: list[Visit] = Field(description="Today's visits and later ones. Empty as long as the simulation records none")
+    visits: list[Visit] = Field(description="Today's, by hour. Planned at 06:00")
 
 
 class PurchaseItem(BaseModel):
