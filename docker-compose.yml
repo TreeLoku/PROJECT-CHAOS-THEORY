@@ -65,6 +65,8 @@ services:
       CHAOS_ADMIN_TOKEN: ${CHAOS_ADMIN_TOKEN:?Set CHAOS_ADMIN_TOKEN in .env}
       CHAOS_ALLOWED_ORIGINS: '["http://localhost:${WEB_PORT:-8080}", "http://127.0.0.1:${WEB_PORT:-8080}"]'
       CHAOS_TRUST_PROXY_HEADERS: "true"  # only nginx can reach this container
+      # The API only reports whether a key is set, so it is told that and not the key itself.
+      CHAOS_ANTHROPIC_API_KEY: ${CHAOS_ANTHROPIC_API_KEY:+configured}
     depends_on:
       migrate: {condition: service_completed_successfully}
     healthcheck:
