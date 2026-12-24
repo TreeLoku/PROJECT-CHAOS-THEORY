@@ -1,6 +1,6 @@
 # Development status
 
-Last updated: 24 December 2026, version 0.1.0.
+Last updated: 24 December 2026, version 0.2.0.
 
 **Generation:** 1 to 8 meet their [definition of done](docs/ROADMAP.md) with the offline strategist. 9 (stress testing) meets
 it for 100 virtual days; longer runs come next. The part of generation 4 that calls Claude is built and tested against a
@@ -11,6 +11,8 @@ stand-in, but **has never run against the real API**, because no key was availab
 * A world of 12 companies, 600 residents, 5 regions and 10 markets, that runs without a person and survives crashes.
 * A closed money supply with double entries that the database itself enforces.
 * Products, stock, hiring, wages, research, marketing, suppliers, regions, new markets, loans, taxes and dividends.
+* All money in euros. Real companies as established brands (three per market) and suppliers, used by name only; companies, products
+  and campaigns cannot use those names.
 * Partnerships, stakes, takeovers, insolvency and liquidation.
 * 12 CEOs with their own personality, memory and learning; strict checks on everything they answer; spending caps.
 * 13 kinds of world events, news from real events, milestones.
@@ -41,6 +43,8 @@ stand-in, but **has never run against the real API**, because no key was availab
 | Dashboard tests, lint and build | passed |
 | Docker: build, start, run, kill the worker, reconcile | passed |
 | 100 virtual days, 600 residents, seed 20260101 | passed; books reconciled every day; 248 s; median tick 74 ms, slowest 478 ms |
+| 60 virtual days with brands, seeds 11, 12 and 13 | books reconciled; 10, 12 and 12 companies left; unemployment 3 to 5% |
+| Improvement loop, 2 rounds | kept a rounding fix in production and new tests for corporate tax; both reviewed before merging |
 | Independent review of engine, ledger and worker | 12 findings, all fixed, with tests for the economic and loop findings |
 
 ## Next
