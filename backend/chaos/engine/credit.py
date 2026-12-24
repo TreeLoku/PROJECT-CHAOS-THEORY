@@ -24,7 +24,7 @@ def credit_limit(ctx: Context, company: Company) -> Decimal:
     """Additional borrowing the bank would approve now."""
     if company.days_in_arrears or company.status != "active":
         return ZERO
-    equity = max(ZERO, ctx.ledger.equity(company.entity_id))
+    equity = max(ZERO, ctx.ledger.tangible_equity(company.entity_id))
     profit = average_profit(ctx, company)
     capacity = equity * Decimal("0.6") + max(ZERO, profit) * 20 + min(ZERO, profit) * 10
     debt = ctx.ledger.owed(company.entity_id, "loans_payable")
@@ -33,7 +33,7 @@ def credit_limit(ctx: Context, company: Company) -> Decimal:
 
 
 def loan_rate(ctx: Context, company: Company) -> Decimal:
-    equity = max(Decimal(1), ctx.ledger.equity(company.entity_id))
+    equity = max(Decimal(1), ctx.ledger.tangible_equity(company.entity_id))
     leverage = min(Decimal(2), ctx.ledger.owed(company.entity_id, "loans_payable") / equity)
     risk = Decimal("0.0003") + leverage * Decimal("0.0006") + (Decimal("0.0004") if average_profit(ctx, company) < 0 else ZERO)
     return (ctx.world.base_interest_rate + risk).quantize(Decimal("0.000001"))

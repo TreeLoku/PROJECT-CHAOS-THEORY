@@ -34,11 +34,11 @@ def run_next_tick(world_id: int, *, allow_archived: bool = False) -> bool:
             return False
         tick = world.current_tick + 1
     day, hour = tick // 24 + 1, tick % 24
-    if hour == cycle.DECISION_HOUR:
-        service.gather_decisions(world_id, day)  # slow; holds no locks and is safe to repeat
-    started = time.monotonic()
     _record_attempt(world_id, tick, day, hour)
     try:
+        if hour == cycle.DECISION_HOUR:
+            service.gather_decisions(world_id, day)  # slow; holds no locks and is safe to repeat
+        started = time.monotonic()
         with transaction() as session:
             world = session.scalar(select(World).where(World.id == world_id).with_for_update())
             if world is None or world.current_tick != tick - 1 or (world.status == "archived" and not allow_archived):

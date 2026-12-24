@@ -19,7 +19,13 @@ VALUATION_STEPS = [25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000, 2_500_0
 def publish_news(ctx: Context, finances: dict[int, CompanyFinance]) -> None:
     """One article per notable event since the previous edition, plus a daily market report."""
     fresh = ctx.session.scalars(
-        select(Event).where(Event.world_id == ctx.world.id, Event.tick > ctx.tick - 24, Event.tick <= ctx.tick).order_by(Event.id)
+        select(Event)
+        .where(
+            Event.world_id == ctx.world.id, Event.tick >= ctx.tick - 24, Event.tick <= ctx.tick,
+            # Milestones are recorded after the paper is printed; everything else from that hour has been reported already.
+            ~select(NewsArticleEvent.event_id).where(NewsArticleEvent.event_id == Event.id).exists(),
+        )
+        .order_by(Event.id)
     ).all()
     notable = [e for e in fresh if e.major or e.kind in ("breakthrough", "supply_contract", "expansion")]
     notable.sort(key=lambda e: (-IMPORTANCE.get(e.kind, 3 if e.major else 2), e.id))
@@ -32,7 +38,7 @@ def _article(ctx: Context, event: Event, headline: str, body: str) -> None:
     category = "bankruptcy" if event.kind == "bankruptcy" else "acquisition" if event.kind == "acquisition" else CATEGORY[event.category]
     article = NewsArticle(
         world_id=ctx.world.id, day=ctx.day, category=category, headline=headline, body=body,
-        importance=IMPORTANCE.get(event.kind, 3 if event.major else 2), author="Novara Newswire",
+        importance=IMPORTANCE.get(event.kind, 3 if event.major else 2), author="template",
     )
     ctx.session.add(article)
     ctx.session.flush()
