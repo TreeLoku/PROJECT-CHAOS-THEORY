@@ -141,8 +141,9 @@ def test_archived_worlds_are_frozen(world_id):
 
 
 def test_companies_get_founded_without_human_help(world_id):
+    """Even when the first-choice region has no studio left, as in this small world."""
     set_world(world_id, status="running")
-    run_ticks(world_id, 48)
+    run_ticks(world_id, 24 * 5)
     with transaction() as s:
         assert s.scalar(select(func.count()).select_from(Company).where(Company.established)) == 12
         assert s.scalar(text("select count(*) from transactions where kind = 'sale'")) > 0
