@@ -83,11 +83,14 @@ export function plantTrees(plan: Plan): Tree[] {
       }
       continue;
     }
+    // No tree in front of a shop window.
+    const shops = plan.lots.filter((l) => l.cell === cell.index && l.kind === "outlet");
+    const shopfront = (p: Point) => shops.some((l) => Math.hypot(p[0] - l.front[0], p[1] - l.front[1]) < l.width / 2 + 1);
     const kind: Kind = cell.regionId === northern ? "pine" : "round";
     // Street trees stand between the lamps and the benches.
     for (const [a, b] of [[cell.kerb[0], cell.kerb[1]], [cell.kerb[2], cell.kerb[3]]] as const) {
       const inward = unit(sub(cell.centre, lerp(a, b, 0.5)));
-      for (const t of [0.2, 0.4, 0.6, 0.8]) if (random() < 0.72) plant(add(lerp(a, b, t), scale(inward, 0.9)), kind === "pine" && random() < 0.5 ? "pine" : "round", random, 0.72);
+      for (const t of [0.2, 0.4, 0.6, 0.8]) if (random() < 0.72 && !shopfront(add(lerp(a, b, t), scale(inward, 0.9)))) plant(add(lerp(a, b, t), scale(inward, 0.9)), kind === "pine" && random() < 0.5 ? "pine" : "round", random, 0.72);
     }
     if (cell.use === "park") {
       for (let i = 0; i < 34; i += 1) {

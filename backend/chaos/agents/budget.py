@@ -9,6 +9,8 @@ from sqlalchemy.orm import Session
 
 from ..config import Settings
 from ..models import AiCall
+from ..sanitize import clean_text
+from .providers.base import Reply
 
 MILLION = Decimal(1_000_000)
 MICRO = Decimal("0.000001")
@@ -75,8 +77,6 @@ class Reservation:
     tokens: int = 0
     cost_usd: Decimal = Decimal(0)
 
-    def times(self, count: int) -> "Reservation":
-        return Reservation(self.tokens * count, self.cost_usd * count)
 
 
 def worst_case(model: str, prompt_characters: int, max_output_tokens: int) -> Reservation:
@@ -102,3 +102,32 @@ def within_budget(
         int(tokens or 0) + reserved.tokens <= settings.ai_daily_token_budget
         and Decimal(cost or 0) + reserved.cost_usd <= Decimal(str(settings.ai_total_cost_budget_usd))
     )
+
+
+# --- the books of AI use ---------------------------------------------------------------------------------------
+
+UNFINISHED = "unfinished: no answer has been recorded for this request"
+
+
+def book(session: Session, world_id: int, agent_id: int | None, day: int, category: str, provider: str, model: str, most: Reservation) -> int:
+    """Enter a request before it is sent, at the most it can cost. If the process dies before the answer, this stays: the
+    request may have been billed, and a worker that keeps crashing must not spend without limit."""
+    row = AiCall(
+        world_id=world_id, agent_id=agent_id, day=day, category=category, provider=provider, model=model[:120], ok=False,
+        error=UNFINISHED, input_tokens=most.tokens, output_tokens=0, cost_usd=most.cost_usd, usage_estimated=True,
+    )
+    session.add(row)
+    session.flush()
+    return row.id
+
+
+def settle(session: Session, call_id: int, reply: Reply, problem: str) -> None:
+    """Replace the entry by what really happened."""
+    row = session.get_one(AiCall, call_id)
+    if not reply.sent:
+        session.delete(row)
+        return
+    row.provider, row.model, row.ok, row.error = reply.provider, reply.model[:120], not problem, clean_text(problem, 600) or None
+    row.input_tokens, row.output_tokens, row.cost_usd = reply.input_tokens, reply.output_tokens, reply.cost_usd
+    row.cache_read_tokens, row.cache_write_tokens = reply.cache_read_tokens, reply.cache_write_tokens
+    row.usage_estimated, row.latency_ms = reply.usage_estimated, reply.latency_ms

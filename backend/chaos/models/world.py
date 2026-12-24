@@ -79,6 +79,8 @@ class Property(Base):
     daily_rent: Mapped[euro]
     tenant_company_id: Mapped[int | None] = fk("companies.id", nullable=True)
     leased_day: Mapped[int | None]
+    last_company_id: Mapped[int | None] = fk("companies.id", nullable=True, index=False)  # who left, and when
+    vacated_day: Mapped[int | None]
 
 
 class Resource(Base):

@@ -173,6 +173,38 @@ class Partnership(Base):
     end_day: Mapped[int]
 
 
+class Visit(Base):
+    """A CEO going somewhere for a reason. Exactly one of the four targets is set; an arcade is known by its region."""
+
+    __tablename__ = "visits"
+    __table_args__ = (
+        CheckConstraint("status in ('planned','under_way','completed','cancelled')", name="status"),
+        CheckConstraint("num_nonnulls(property_id, supplier_id, region_id, institution) = 1", name="one_target"),
+        CheckConstraint("end_tick > start_tick", name="duration"),
+        Index("ix_visits_world_day", "world_id", "day"),
+        Index("ix_visits_company_day", "company_id", "day"),
+    )
+    id: Mapped[pk]
+    world_id: Mapped[int] = fk("worlds.id", index=False)
+    day: Mapped[int]
+    company_id: Mapped[int] = fk("companies.id", index=False)
+    ceo_id: Mapped[int] = fk("ceos.id", index=False)
+    kind: Mapped[short]  # supplier | meeting | observe | bank | city_hall | premises | campaign | own_site | look | books
+    property_id: Mapped[int | None] = fk("properties.id", nullable=True, index=False)
+    supplier_id: Mapped[int | None] = fk("suppliers.id", nullable=True, index=False)
+    region_id: Mapped[int | None] = fk("regions.id", nullable=True, index=False)
+    institution: Mapped[str | None]  # bank | city_hall
+    start_tick: Mapped[int]
+    end_tick: Mapped[int]
+    other_company_id: Mapped[int | None] = fk("companies.id", nullable=True)  # its CEO takes part, as the host
+    decision_action_id: Mapped[int | None] = fk("decision_actions.id", nullable=True)
+    proposal_id: Mapped[int | None] = fk("proposals.id", nullable=True, index=False)
+    purpose: Mapped[long]
+    status: Mapped[short] = mapped_column(default="planned")
+    result: Mapped[str | None]  # what the engine already did; becomes the outcome when the visit ends
+    outcome: Mapped[str | None]
+
+
 class Relationship(Base):
     __tablename__ = "relationships"
     __table_args__ = (UniqueConstraint("company_a_id", "company_b_id"), CheckConstraint("company_a_id < company_b_id", name="ordered"))

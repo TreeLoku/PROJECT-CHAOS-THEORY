@@ -13,7 +13,9 @@ One tick is one virtual hour. `worker/runner.py` runs a tick in a single databas
 | 05 | 6 private reports written to `company_reports` |
 | before 06 | 7 `agents.service.gather_decisions` (outside the tick transaction) |
 | 06 | 8 validate, 9 resolve conflicts, 10 execute, then production |
+| 06 | the day's visits are planned (`visits`) |
 | 08 to 21 | 11 purchases, spread over the day |
+| 09 to 18 | visits start and end; talks with suppliers and other CEOs take effect at the end of their visit |
 | 22 | 12 payroll and operating costs, 13 interest and tax |
 | 23 | 14 finances, 15 valuations, 16 relationships, reputation and memory, 17 news, 18 milestones, 19 snapshot, 20 publish |
 
@@ -57,6 +59,7 @@ contracts[]  {supplier_id, supplier, resource, discount_pct, daily_volume, end_d
 partnerships[]{company_id, company_name, kind, end_day}
 proposals_received[] {id, kind, from_company_id, from_company_name, amount, terms, message, day, trust}
 proposals_sent[]     {id, kind, to_company_id, to_company_name, amount, status, day}
+visits[]     {day, kind, purpose, outcome}      what the CEO heard and saw outside the company in the last 7 days
 public       {economy {price_level, confidence, base_interest_rate, sales_tax_rate, corporate_tax_rate, unemployment,
                        average_salary},
               markets[{key, name, description, reference_price, average_price, units_sold_yesterday,

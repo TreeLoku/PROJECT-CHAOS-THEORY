@@ -31,7 +31,7 @@ from ..db import transaction
 from ..models import Agent, AgentDecision, AiCall, Ceo, Company, CompanyReport, DecisionAction, World, utcnow
 from ..sanitize import clean_text
 from .brief import Brief, Persona
-from .budget import Reservation, within_budget, worst_case
+from .budget import book, settle, within_budget, worst_case
 from .memory import recent_decisions, retrieve
 from .prompts import output_schema, system_prompt, user_prompt
 from .providers.base import CeoProvider, Reply
@@ -89,37 +89,38 @@ def check(data: Any, report: Mapping[str, Any] | None = None) -> tuple[CeoDecisi
 
 
 class _Budget:
-    """Checks the budget, counting calls that are still running at their worst case. When only those stand in the way,
-    a new call waits for one to finish, since most use far less than their worst case."""
+    """Lets a request through when it fits the budget, with every running request counted at its worst case. When only those
+    stand in the way, a new one waits for one to finish, since most use far less than their worst case."""
 
-    def __init__(self, settings: Settings, world_id: int, day: int):
-        self._settings, self._world_id, self._day = settings, world_id, day
+    def __init__(self, settings: Settings, world_id: int, day: int, provider: str):
+        self._settings, self._world_id, self._day, self._provider = settings, world_id, day, provider
         self._changed = threading.Condition()
-        self._running: dict[object, Reservation] = {}
+        self._running = 0
 
     @contextmanager
-    def reserve(self, brief: Brief) -> Iterator[bool]:
-        """Yields whether the call may be made. The caller must record its usage before leaving the block."""
+    def reserve(self, brief: Brief, agent_id: int) -> Iterator[int | None]:
+        """Yields the entry in ai_calls that the caller must settle, or None when the request may not be made."""
+        model = self._settings.ceo_model
         characters = sum(map(len, system_prompt(brief.persona))) + len(user_prompt(brief)) + len(json.dumps(output_schema()))
-        call = worst_case(self._settings.ceo_model, characters, self._settings.ai_max_output_tokens)
-        token = object()
+        most = worst_case(model, characters, self._settings.ai_max_output_tokens)
+        call_id = None
         with self._changed:
             while True:
-                pending = [*self._running.values(), call]
-                total = Reservation(sum(r.tokens for r in pending), sum((r.cost_usd for r in pending), start=call.cost_usd * 0))
                 with transaction() as session:
-                    allowed = within_budget(session, self._world_id, self._day, self._settings, total)
-                if allowed or not self._running:
+                    if within_budget(session, self._world_id, self._day, self._settings, most):
+                        call_id = book(session, self._world_id, agent_id, self._day, "ceo", self._provider, model, most)
+                if call_id is not None or not self._running:
                     break
                 self._changed.wait()
-            if allowed:
-                self._running[token] = call
+            if call_id is not None:
+                self._running += 1
         try:
-            yield allowed
+            yield call_id
         finally:
-            with self._changed:
-                self._running.pop(token, None)
-                self._changed.notify_all()
+            if call_id is not None:
+                with self._changed:
+                    self._running -= 1
+                    self._changed.notify_all()
 
 
 def _timed(provider: CeoProvider, brief: Brief, feedback: str | None) -> Reply:
@@ -146,18 +147,17 @@ def _record_call(session: Session, world_id: int, agent_id: int, day: int, reply
     )
 
 
-def _ask_model(provider: CeoProvider, brief: Brief, agent_id: int, world_id: int, budget: _Budget, attempts: int) -> tuple[CeoDecision | None, Reply | None, str]:
+def _ask_model(provider: CeoProvider, brief: Brief, agent_id: int, budget: _Budget, attempts: int) -> tuple[CeoDecision | None, Reply | None, str]:
     """Ask a paid provider, with bounded retries that tell it what was wrong."""
     feedback, problem = None, ""
     for _ in range(attempts):
-        with budget.reserve(brief) as allowed:
-            if not allowed:
+        with budget.reserve(brief, agent_id) as call_id:
+            if call_id is None:
                 return None, None, problem or "AI budget reached"
             reply = _timed(provider, brief, feedback)
             decision, problem = check(reply.data, brief.report) if reply.data is not None else (None, reply.error or "no answer")
-            if reply.sent:
-                with transaction() as session:
-                    _record_call(session, world_id, agent_id, brief.day, reply, problem)
+            with transaction() as session:
+                settle(session, call_id, reply, problem)
         if decision:
             return decision, reply, ""
         if not reply.retryable:
@@ -268,7 +268,7 @@ def _decide(world_id: int, company_id: int, day: int, provider: CeoProvider | No
         agent = session.get_one(Agent, agent_id)
         agent.status, agent.status_since = "thinking", utcnow()
         _notify(session, world_id)
-    decided, answer, problem = _ask_model(provider, brief, agent_id, world_id, budget, attempts)
+    decided, answer, problem = _ask_model(provider, brief, agent_id, budget, attempts)
     if decided and answer:
         with transaction() as session:
             _store(session, world_id, company_id, agent_id, day, decided, answer, "ai", "")
@@ -303,7 +303,7 @@ def gather_decisions(world_id: int, day: int, *, provider: CeoProvider | None = 
                 .order_by(Company.id)
             )
         )
-    budget = _Budget(settings, world_id, day)
+    budget = _Budget(settings, world_id, day, provider.name if provider else "mock")
 
     def one(company_id: int) -> None:
         try:

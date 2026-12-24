@@ -29,13 +29,16 @@ export function drawGround(plan: Plan): GroundMeshes {
     for (let i = 0; i < 4; i += 1) {
       const j = (i + 1) % 4;
       b.asphalt.ground([quad[i]!, quad[j]!, cell.kerb[j]!, cell.kerb[i]!], ROAD_Y, GROUND.asphalt);
-      b.solid.wall(cell.kerb[j]!, cell.kerb[i]!, ROAD_Y - 0.02, 0, GROUND.kerb);
+      b.solid.wall(cell.kerb[i]!, cell.kerb[j]!, ROAD_Y - 0.02, 0, GROUND.kerb);
     }
     const lip = inset(cell.kerb, [0.32, 0.32, 0.32, 0.32]);
     ring(b.solid, cell.kerb, lip, 0.004, GROUND.kerb);
     ring(b.paving, lip, cell.build, 0, GROUND.paving);
     if (cell.use === "canal") canal(b.solid, cell);
-    else if (cell.use === "park") b.grass.ground(cell.build, 0.03, GROUND.grass);
+    else if (cell.use === "park") {
+      b.grass.ground(cell.build, 0.03, GROUND.grass);
+      parkPaths(b.plaza, cell);
+    }
     else if (cell.use === "square") b.plaza.ground(cell.build, 0.004, GROUND.plaza);
     else {
       b.plaza.ground(cell.build, -0.01, GROUND.yard);
@@ -61,6 +64,24 @@ function ring(b: Builder, outer: Quad, inner: Quad, y: number, colour: string) {
   for (let i = 0; i < 4; i += 1) {
     const j = (i + 1) % 4;
     b.ground([outer[i]!, outer[j]!, inner[j]!, inner[i]!], y, colour);
+  }
+}
+
+/** Gravel from the middle of every side to a round path, with the lawn inside it. */
+function parkPaths(b: Builder, cell: Cell) {
+  const [gravel, y] = ["#cbb994", 0.045];
+  const strip = (u0: number, v0: number, u1: number, v1: number) =>
+    b.ground([middleOf(cell, u0, v0), middleOf(cell, u1, v0), middleOf(cell, u1, v1), middleOf(cell, u0, v1)], y, gravel);
+  const [r0, r1] = [0.15, 0.185];
+  const flat = Math.hypot(...sub(cell.build[1], cell.build[0])) / Math.hypot(...sub(cell.build[3], cell.build[0]));
+  const on = (t: number, r: number) => middleOf(cell, 0.5 + Math.sin(t) * r, 0.5 - Math.cos(t) * r * flat);
+  strip(0.485, 0, 0.515, 0.5 - r0 * flat);
+  strip(0.485, 0.5 + r0 * flat, 0.515, 1);
+  strip(0, 0.5 - 0.015 * flat, 0.5 - r0, 0.5 + 0.015 * flat);
+  strip(0.5 + r0, 0.5 - 0.015 * flat, 1, 0.5 + 0.015 * flat);
+  for (let i = 0; i < 36; i += 1) {
+    const [t, u] = [(i / 36) * 2 * Math.PI, ((i + 1) / 36) * 2 * Math.PI];
+    b.ground([on(t, r1), on(u, r1), on(u, r0), on(t, r0)], y + 0.002, gravel);
   }
 }
 
@@ -178,7 +199,7 @@ function edge(b: Record<"asphalt" | "paving" | "grass" | "solid", Builder>, plan
     const at = (r: typeof p, d: number) => add(r.at, scale(r.out, d));
     const band = (d0: number, d1: number): Point[] => [at(p, d1), at(q, d1), at(q, d0), at(p, d0)];
     b.asphalt.ground(band(0, ROAD / 2), ROAD_Y, GROUND.asphalt);
-    b.solid.wall(at(p, ROAD / 2), at(q, ROAD / 2), ROAD_Y - 0.02, 0, GROUND.kerb);
+    b.solid.wall(at(q, ROAD / 2), at(p, ROAD / 2), ROAD_Y - 0.02, 0, GROUND.kerb);
     b.solid.ground(band(ROAD / 2, ROAD / 2 + 0.32), 0.004, GROUND.kerb);
     const sea = p.side === "south";
     if (sea) {
@@ -217,7 +238,9 @@ export function landHeight(plan: Plan, x: number, z: number): number {
   const inland = shore - z;
   const rise = Math.max(0, d - 14);
   const northward = Math.min(1, Math.max(0, (plan.bounds.north + 60 - z) / 420));
-  const hills = rise ** 1.12 * (0.02 + 0.075 * northward) * (1 + 0.42 * noise(x, z)) + 26 * northward * Math.max(0, noise(x * 0.6, z * 0.6)) * Math.min(1, rise / 180);
+  // Long, round ridges: the ground is drawn coarsely far away, so short waves would turn into spikes.
+  const ridge = 120 * northward * (1 - Math.exp(-rise / 430)) * (0.85 + 0.38 * noise(x * 0.36, z * 0.36));
+  const hills = rise * 0.03 * (1 + 0.4 * noise(x * 0.7, z * 0.7)) + ridge;
   return Math.min(hills - 0.1, inland * 0.09 - 0.4 + hills * Math.min(1, Math.max(0, inland / 140)));
 }
 

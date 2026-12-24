@@ -14,7 +14,7 @@ import anthropic
 from sqlalchemy import func, select
 
 from .agents.budget import PRICES, call_cost
-from .agents.providers.claude import ClaudeJson
+from .agents.providers.claude import ClaudeJson, connect
 from .config import Settings, get_settings
 from .db import transaction
 from .models import Agent, AgentDecision, AgentMemory, AiCall, Ceo, Company, DecisionAction
@@ -40,7 +40,7 @@ def _reachable(settings: Settings) -> str | None:
     if not key:
         return "No API key is set. Put CHAOS_ANTHROPIC_API_KEY in .env. A real AI test cannot be done without it."
     try:
-        anthropic.Anthropic(api_key=key, base_url=settings.anthropic_base_url, timeout=30, max_retries=2).models.retrieve(settings.ceo_model)
+        connect(key, settings.anthropic_base_url, 30).models.retrieve(settings.ceo_model)
     except anthropic.AuthenticationError:
         return "The API key was refused. Check that it was copied completely and is still active."
     except anthropic.NotFoundError:

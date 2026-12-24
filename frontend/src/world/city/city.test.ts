@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blocked } from "../camera/walls.ts";
+import { blocked, roofAt } from "../camera/walls.ts";
 import type { CityState, Resident } from "../data.ts";
 import { dist } from "../layout/geometry.ts";
 import { facts } from "../layout/fixture.ts";
@@ -90,5 +90,10 @@ describe("a walking visitor", () => {
     const canal = map.plan.cells.find((c) => c.use === "canal")!;
     expect(blocked(map.plan, canal.centre[0], canal.centre[1])).toBe(true);
     expect(blocked(map.plan, 5000, 0)).toBe(true);
+  });
+  it("flies over roofs", () => {
+    const lot = map.plan.lots.find((l) => l.kind === "studio")!;
+    expect(roofAt(map.plan, lot.front[0] - Math.sin(lot.heading) * 3, lot.front[1] - Math.cos(lot.heading) * 3)).toBeGreaterThan(5);
+    expect(roofAt(map.plan, 5000, 0)).toBe(0);
   });
 });

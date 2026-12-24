@@ -45,11 +45,12 @@ cap is reached the offline strategist takes over.
 | [docs/ECONOMY_RULES.md](docs/ECONOMY_RULES.md) | every rule of the game, with its numbers |
 | [docs/AGENT_SYSTEM.md](docs/AGENT_SYSTEM.md) | how the CEOs think, remember and learn |
 | [docs/API_AND_DASHBOARD.md](docs/API_AND_DASHBOARD.md) | REST, live updates and the pages |
+| [docs/WORLD_3D.md](docs/WORLD_3D.md) | the 3D city: what is real in it and how it is drawn |
 | [docs/DATABASE.md](docs/DATABASE.md) | tables, the ledger and its guards, growth |
 | [docs/TESTING.md](docs/TESTING.md) | how to run the tests and what they prove |
 | [docs/QUALITY_LOOP.md](docs/QUALITY_LOOP.md) | the loop that improves this code by itself, within limits |
 | [docs/CONVENTIONS.md](docs/CONVENTIONS.md), [docs/INTERFACES.md](docs/INTERFACES.md) | for contributors |
-| [docs/ROADMAP.md](docs/ROADMAP.md), [docs/CHANGELOG.md](docs/CHANGELOG.md) | the nine generations and what changed |
+| [docs/ROADMAP.md](docs/ROADMAP.md), [docs/CHANGELOG.md](docs/CHANGELOG.md) | the ten generations and what changed |
 
 ## Develop without Docker
 

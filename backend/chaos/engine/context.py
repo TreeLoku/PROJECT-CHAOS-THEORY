@@ -229,6 +229,10 @@ class Context:
             grouped[p.tenant_company_id].append(p)
         return grouped
 
+    def vacate(self, place: Property) -> None:
+        place.last_company_id, place.vacated_day = place.tenant_company_id, self.day
+        place.tenant_company_id, place.leased_day = None, None
+
     def headcount_capacity(self, company_id: int) -> int:
         return sum(p.capacity for p in self.leases[company_id])
 

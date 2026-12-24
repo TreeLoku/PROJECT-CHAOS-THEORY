@@ -28,12 +28,12 @@ interface Key {
 const KEYS: readonly Key[] = [
   { h: 0, zenith: "#14233f", horizon: "#33496a", light: "#9db4dc", power: 0.75, ambient: 1.15, exposure: 1.2 },
   { h: 4.6, zenith: "#182a48", horizon: "#435a7a", light: "#9db4dc", power: 0.7, ambient: 1.1, exposure: 1.18 },
-  { h: 6, zenith: "#3b5273", horizon: "#e2a27a", light: "#ffb27a", power: 1.1, ambient: 0.7, exposure: 1.0 },
+  { h: 6, zenith: "#4d6890", horizon: "#e6b596", light: "#ffc299", power: 1.2, ambient: 0.95, exposure: 1.05 },
   { h: 7.5, zenith: "#5c86b0", horizon: "#f0d2ae", light: "#ffd3a0", power: 2.6, ambient: 0.85, exposure: 0.95 },
   { h: 11, zenith: "#4f86bd", horizon: "#cfdfe4", light: "#fff0d8", power: 3.6, ambient: 0.95, exposure: 0.92 },
   { h: 15.5, zenith: "#5287ba", horizon: "#d9e0da", light: "#ffeac8", power: 3.4, ambient: 0.95, exposure: 0.92 },
   { h: 18.5, zenith: "#5a7ba3", horizon: "#f3c48f", light: "#ffd3a6", power: 2.5, ambient: 0.9, exposure: 0.96 },
-  { h: 20.2, zenith: "#33425f", horizon: "#e08a5c", light: "#ffa877", power: 0.9, ambient: 0.85, exposure: 1.02 },
+  { h: 20.2, zenith: "#475a80", horizon: "#e3a183", light: "#ffb891", power: 1.1, ambient: 1.05, exposure: 1.08 },
   { h: 21.6, zenith: "#1c2c4d", horizon: "#55678a", light: "#9db4dc", power: 0.65, ambient: 1.05, exposure: 1.16 },
   { h: 24, zenith: "#14233f", horizon: "#33496a", light: "#9db4dc", power: 0.75, ambient: 1.15, exposure: 1.2 },
 ];

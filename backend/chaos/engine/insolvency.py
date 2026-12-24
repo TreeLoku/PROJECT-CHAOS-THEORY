@@ -82,7 +82,7 @@ def liquidate(ctx: Context, company: Company) -> None:
         person.unpaid_wages = ZERO
         labour.release(ctx, person)
     for place in ctx.leases.pop(company.id, []):
-        place.tenant_company_id, place.leased_day = None, None
+        ctx.vacate(place)
     for product in ctx.products_of(company.id):
         product.status, product.production_target = "discontinued", 0
     deals.end_agreements(ctx, company)
