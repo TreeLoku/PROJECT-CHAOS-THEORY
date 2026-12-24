@@ -198,7 +198,7 @@ function Configuration({ settings }: { settings: Schema<"SettingsOut"> }) {
             ["Log level", settings.log_level],
             ["Requests per minute, reading", count(settings.rate_limit_per_minute)],
             ["Requests per minute, controls", count(settings.admin_rate_limit_per_minute)],
-            ["API reference", <a key="docs" href="/api/docs" className="underline decoration-line-strong underline-offset-3 hover:decoration-amber">Open</a>],
+            ["API description (OpenAPI)", <a key="docs" href="/api/openapi.json" className="underline decoration-line-strong underline-offset-3 hover:decoration-amber">Open</a>],
           ]}
         />
       </Pane>

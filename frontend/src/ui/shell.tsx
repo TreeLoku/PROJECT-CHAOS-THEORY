@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 import { ApiError, type Schema } from "../api/client.ts";
 import { useCommand, useSession, useStatus } from "../api/hooks.ts";
@@ -143,12 +143,20 @@ function Unavailable({ error, retry }: { error: Error; retry: () => void }) {
 export function Shell() {
   const status = useStatus();
   const missing = status.error instanceof ApiError && status.error.status === 404;
-  const settings = useLocation().pathname === "/settings";
+  const { pathname } = useLocation();
+  const settings = pathname === "/settings";
+  const pages = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    // On a phone the pages are a scrolling row, so bring the current one into view.
+    const list = pages.current;
+    const current = list?.querySelector<HTMLElement>("[aria-current=page]");
+    if (list && current) list.scrollLeft = current.offsetLeft - (list.clientWidth - current.offsetWidth) / 2;
+  }, [pathname]);
   return (
     <div className="flex min-h-dvh flex-col md:flex-row">
       <nav aria-label="Main" className="border-line max-md:border-b md:sticky md:top-0 md:h-dvh md:w-44 md:shrink-0 md:border-r">
         <p className="wide px-4 pt-4 pb-2 text-lg font-bold tracking-wide md:pb-5">NOVARA</p>
-        <ul className="flex overflow-x-auto md:flex-col">
+        <ul ref={pages} className="relative flex overflow-x-auto md:flex-col">
           {PAGES.map(([to, label]) => (
             <li key={to}>
               <NavLink
