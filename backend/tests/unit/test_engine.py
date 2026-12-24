@@ -161,6 +161,17 @@ def test_production_uses_materials_and_labour(bench, books_balance):
     books_balance()
 
 
+def test_exactly_enough_materials_make_every_unit(bench, books_balance):
+    company = bench.found(market="fashion")
+    product = bench.product(company, market="fashion", price="58", units=5)
+    product.tier = "economy"  # 5 units x 3 textiles x 0.8 is exactly 12
+    production.run_production(bench.ctx)
+    assert product.produced_today == 5
+    assert bench.ctx.stock(company.id, product_id=product.id).quantity == 5
+    assert bench.ctx.stock(company.id, resource_id=bench.ctx.resource_by_key["textiles"].id).quantity == 0
+    books_balance()
+
+
 def test_no_cash_no_materials_no_production(bench):
     company = bench.found()
     product = bench.product(company)
