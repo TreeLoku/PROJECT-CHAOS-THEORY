@@ -15,9 +15,12 @@ from chaos.api import security
 from chaos.api.app import create_app
 from chaos.db import transaction
 from chaos.models import (
+    Agent,
+    AgentDecision,
     AuditLog,
     Company,
     CompanyFinance,
+    DecisionAction,
     EconomySnapshot,
     Event,
     JournalEntry,
@@ -161,6 +164,23 @@ def test_marketplace_shows_only_products_on_sale(client: TestClient, world_id: i
     assert client.get("/api/marketplace?market=energy").json() == []
     assert client.get("/api/marketplace").json()[0]["rating"] is None
     assert len(client.get(f"/api/companies/{company.id}/products").json()) == 2
+
+
+def test_decisions_name_what_they_mention_and_survive_nonsense(client: TestClient, world_id: int) -> None:
+    with transaction() as session:
+        company = session.scalars(select(Company).order_by(Company.id)).first()
+        agent = session.scalars(select(Agent).where(Agent.ceo_id == company.ceo_id)).one() if company else None
+        assert company and agent
+        decision = AgentDecision(
+            world_id=world_id, agent_id=agent.id, company_id=company.id, day=1, decision_type="deal", risk_assessment="low",
+            provider="mock", model="m",
+        )
+        session.add(decision)
+        session.flush()
+        for position, value in enumerate([company.id, 10**30, -1, True, "x", None, {"a": 1}]):
+            session.add(DecisionAction(decision_id=decision.id, position=position, type="propose", parameters={"company_id": value}))
+    actions = client.get(f"/api/ceos/{company.ceo_id}/decisions").json()["items"][0]["actions"]
+    assert [a["names"] for a in actions] == [{"company_id": company.name}] + [{}] * 6
 
 
 @pytest.mark.parametrize("path", ["/api/companies/999999", "/api/ceos/999999", "/api/ceos/999999/memory", "/api/news/999999"])

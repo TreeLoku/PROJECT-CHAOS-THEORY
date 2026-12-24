@@ -649,7 +649,17 @@ export interface components {
         ActionOut: {
             /** Detail */
             detail: string;
-            /** Parameters */
+            /**
+             * Names
+             * @description Names for the ids in `parameters`, by parameter
+             */
+            names: {
+                [key: string]: string;
+            };
+            /**
+             * Parameters
+             * @description As the CEO wrote them, unvalidated
+             */
             parameters: {
                 [key: string]: unknown;
             };
@@ -1368,6 +1378,7 @@ export interface components {
             id: number;
             /** Key */
             key: string;
+            /** @description The last closed day */
             latest: components["schemas"]["MarketDay"] | null;
             /** Name */
             name: string;

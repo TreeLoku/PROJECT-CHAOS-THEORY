@@ -2,11 +2,14 @@ import type { Schema } from "../api/client.ts";
 import { decimal, words } from "../lib/format.ts";
 import { CeoLink, CompanyLink, Status } from "./bits.tsx";
 
+const list = (value: object | null) => (Array.isArray(value) ? value.map(String).join("; ") : JSON.stringify(value));
+
 /** Writes an action's parameters as short text. Everything in them was written by an agent, so it is only ever text. */
-export function describe(parameters: Record<string, unknown>): string {
+export function describe({ parameters, names }: Pick<Schema<"ActionOut">, "parameters" | "names">): string {
   return Object.entries(parameters)
+    .map(([key, value]): [string, unknown] => (names[key] === undefined ? [key, value] : [key.replace(/_id$/, ""), names[key]]))
     .filter(([key, value]) => key !== "type" && value !== null && value !== "" && !(Array.isArray(value) && value.length === 0))
-    .map(([key, value]) => `${words(key).toLowerCase()}: ${(typeof value === "object" ? JSON.stringify(value) : String(value)).replace(/\.$/, "")}`)
+    .map(([key, value]) => `${words(key).toLowerCase()}: ${(typeof value === "object" ? list(value) : String(value)).replace(/\.$/, "")}`)
     .join(", ");
 }
 
@@ -46,7 +49,7 @@ export function Decision({ decision, showCeo = false }: { decision: Schema<"Deci
             <li key={action.position} className="grid gap-x-4 gap-y-0.5 py-1.5 sm:grid-cols-[6rem_1fr]">
               <Status value={action.status} />
               <div className="min-w-0 wrap-break-word">
-                <span className="font-medium">{words(action.type)}</span> <span className="text-muted">{describe(action.parameters)}</span>
+                <span className="font-medium">{words(action.type)}</span> <span className="text-muted">{describe(action)}</span>
                 {action.detail && <p className="text-muted">{action.detail}</p>}
               </div>
             </li>

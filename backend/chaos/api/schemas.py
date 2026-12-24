@@ -365,10 +365,11 @@ class EmployeeOut(Out):
 # --- CEOs and agents ----------------------------------------------------------------------------------------
 
 
-class ActionOut(Out):
+class ActionOut(BaseModel):
     position: int
     type: str
-    parameters: dict[str, Any]
+    parameters: dict[str, Any] = Field(description="As the CEO wrote them, unvalidated")
+    names: dict[str, str] = Field(description="Names for the ids in `parameters`, by parameter")
     status: str
     detail: str
 
@@ -552,7 +553,7 @@ class MarketOut(MarketRef):
     opened_day: int
     opened_by: Ref | None
     active_products: int
-    latest: MarketDay | None
+    latest: MarketDay | None = Field(description="The last closed day")
     history: list[MarketDay]
     shares: list[MarketShareOut] = Field(description="From recorded sales in the last 7 days")
 

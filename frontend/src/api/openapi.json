@@ -7,8 +7,17 @@
       "title": "Detail",
       "type": "string"
      },
+     "names": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "description": "Names for the ids in `parameters`, by parameter",
+      "title": "Names",
+      "type": "object"
+     },
      "parameters": {
       "additionalProperties": true,
+      "description": "As the CEO wrote them, unvalidated",
       "title": "Parameters",
       "type": "object"
      },
@@ -29,6 +38,7 @@
      "position",
      "type",
      "parameters",
+     "names",
      "status",
      "detail"
     ],
@@ -2134,7 +2144,8 @@
        {
         "type": "null"
        }
-      ]
+      ],
+      "description": "The last closed day"
      },
      "name": {
       "title": "Name",
