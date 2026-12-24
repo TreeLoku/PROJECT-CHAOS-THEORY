@@ -69,8 +69,9 @@ with the key or the prompt.
 | `CHAOS_AI_CONCURRENCY` | 6 | CEOs asked at the same time |
 | `CHAOS_CEO_MODEL`, `CHAOS_CEO_EFFORT` | `claude-opus-5-6`, `medium` | |
 
-Before each call its worst case is reserved, including calls still running. When it does not fit, the offline strategist takes
-over. Costs are computed from the list prices in `budget.py`, so update that table when prices change. Virtual days
+Before each call its worst case is reserved, including calls still running. When only running calls
+stand in the way, the call waits for them; when it cannot fit, the offline strategist takes over. A call that times out counts at its
+worst case, because it may still be billed. Costs are computed from the list prices in `budget.py`, so update that table when prices change. Virtual days
 can pass quickly: speed decides how fast real money is spent.
 
 ## Memory and learning
@@ -92,8 +93,9 @@ The score shows what followed a decision, not what the decision caused: the mark
 
 ## News
 
-Articles are written by the engine from templates. With `CHAOS_AI_NEWS=true` and a key, Claude may reword them. A rewrite is dropped
-when a mechanical check finds a number, name or loaded claim that the source does not contain.
+Articles are written by the engine from templates. With `CHAOS_AI_NEWS=true` and a key, Claude may reword them. A sentence is
+kept only when its numbers, names and other meaningful words all come from one statement in the source; otherwise the template text stays.
+The check compares words and does not understand them, so a rewrite that swaps two roles within one statement can slip through.
 
 ## Tests
 

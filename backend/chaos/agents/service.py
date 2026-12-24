@@ -87,11 +87,12 @@ def check(data: Any) -> tuple[CeoDecision | None, str]:
 
 
 class _Budget:
-    """Checks the budget, counting calls that are still running at their worst case."""
+    """Checks the budget, counting calls that are still running at their worst case. When only those stand in the way,
+    a new call waits for one to finish, since most use far less than their worst case."""
 
     def __init__(self, settings: Settings, world_id: int, day: int):
         self._settings, self._world_id, self._day = settings, world_id, day
-        self._lock = threading.Lock()
+        self._changed = threading.Condition()
         self._running: dict[object, Reservation] = {}
 
     @contextmanager
@@ -100,18 +101,23 @@ class _Budget:
         characters = sum(map(len, system_prompt(brief.persona))) + len(user_prompt(brief)) + len(json.dumps(output_schema()))
         call = worst_case(self._settings.ceo_model, characters, self._settings.ai_max_output_tokens)
         token = object()
-        with self._lock:
-            pending = [*self._running.values(), call]
-            total = Reservation(sum(r.tokens for r in pending), sum((r.cost_usd for r in pending), start=call.cost_usd * 0))
-            with transaction() as session:
-                allowed = within_budget(session, self._world_id, self._day, self._settings, total)
+        with self._changed:
+            while True:
+                pending = [*self._running.values(), call]
+                total = Reservation(sum(r.tokens for r in pending), sum((r.cost_usd for r in pending), start=call.cost_usd * 0))
+                with transaction() as session:
+                    allowed = within_budget(session, self._world_id, self._day, self._settings, total)
+                if allowed or not self._running:
+                    break
+                self._changed.wait()
             if allowed:
                 self._running[token] = call
         try:
             yield allowed
         finally:
-            with self._lock:
+            with self._changed:
                 self._running.pop(token, None)
+                self._changed.notify_all()
 
 
 def _timed(provider: CeoProvider, brief: Brief, feedback: str | None) -> Reply:
@@ -271,7 +277,10 @@ def gather_decisions(world_id: int, day: int, *, provider: CeoProvider | None = 
             with transaction() as session:
                 taken = session.scalar(select(AgentDecision.id).where(AgentDecision.company_id == company_id, AgentDecision.day == day))
             if taken is None:
-                raise
+                log.exception("No decision stored for company %s on day %s", company_id, day)
+        except Exception:
+            # This company does without a decision today. If the database itself is down, the tick fails and is retried.
+            log.exception("No decision for company %s on day %s", company_id, day)
 
     if provider is None:
         for company_id in waiting:

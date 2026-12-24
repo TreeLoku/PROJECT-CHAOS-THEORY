@@ -166,7 +166,7 @@ class _Recorder:
             ):
                 self.actions[a.decision_id].append(a)
         self.events = list(
-            s.scalars(select(Event).where(Event.world_id == wid, Event.day == day, Event.company_id.is_not(None)).order_by(Event.id))
+            s.scalars(select(Event).where(Event.world_id == wid, Event.tick.between((day - 1) * 24, day * 24 - 1), Event.company_id.is_not(None)).order_by(Event.id))
         )
         self.proposals = list(
             s.scalars(select(Proposal).where(Proposal.world_id == wid, Proposal.resolved_day == day).order_by(Proposal.id))

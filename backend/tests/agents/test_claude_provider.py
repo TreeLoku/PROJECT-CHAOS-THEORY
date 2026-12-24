@@ -115,6 +115,15 @@ def test_refused_schema_is_dropped_once_and_remembered():
     ceo, seen = provider(api_error(400, "output_config.format.schema: too complex"), ok, ok)
     assert ceo.decide(BRIEF).data and ceo.decide(BRIEF).data
     assert ["format" in body["output_config"] for _, body in seen] == [True, False, False]
+    texts = [body["messages"][0]["content"] for _, body in seen]
+    assert ["units_per_day" in t.split("The schema your JSON object must follow")[-1] and "must follow" in t for t in texts] == [False, True, True]
+
+
+def test_an_abandoned_call_counts_at_its_worst_case():
+    lost = provider(httpx2.ReadTimeout("slow"))[0].decide(BRIEF)
+    never_made = provider(httpx2.ConnectError("refused"))[0].decide(BRIEF)
+    assert lost.output_tokens >= 16000 and lost.cost_usd > Decimal("0.3")
+    assert (never_made.output_tokens, never_made.cost_usd) == (0, 0)
 
 
 def test_refusal_fallback_is_billed_per_model():

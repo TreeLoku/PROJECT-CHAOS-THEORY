@@ -32,15 +32,28 @@ def test_supported_rewrites_pass(text):
     [
         ("Emberline cuts prices by 15%.", "number"),
         ("Emberline sells 12 lamps.", "number"),  # 12% is not 12
-        ("Emberline angers Marcus.", "name"),
-        ("Marcus is angry with Emberline.", "name"),
-        ("Oliver doubled sales.", "quantity"),
-        ("Emberline nears bankruptcy.", "claim"),
-        ("Emberline sells ten lamps.", "quantity"),
+        ("Emberline cuts Marcus.", "name"),
+        ("Marcus is angry with Emberline.", "word"),
+        ("Oliver doubled sales.", "word"),
+        ("Emberline nears bankruptcy.", "word"),
+        ("Emberline cuts prices because of poor quality.", "word"),
+        ("Emberline did not cut prices.", "word"),
+        ("Emberline sells ten lamps.", "word"),
     ],
 )
 def test_inventions_are_caught(text, kind):
     assert news.invention(text, SOURCE).startswith(kind)
+
+
+def test_facts_cannot_move_between_statements():
+    source = news.Source(1, "Acme cuts prices", "Acme cuts Daily Loaf to 10.00 NCR. Borealis launches Harbor Loaf at 12.00 NCR.", (
+        {"title": "Acme cuts prices", "description": "Acme cuts Daily Loaf to 10.00 NCR."},
+        {"title": "Borealis launches Harbor Loaf", "description": "Borealis launches Harbor Loaf at 12.00 NCR."},
+    ))
+    assert news.invention("Acme lowers Daily Loaf to 10 NCR, and Borealis introduces Harbor Loaf.", source.statements)
+    assert news.invention("Acme lowers Daily Loaf to 10 NCR. Borealis introduces Harbor Loaf at 12 NCR.", source.statements) is None
+    for false in ("Borealis cuts Harbor Loaf to 10.00 NCR.", "Acme raises Daily Loaf to 10.00 NCR.", "Borealis is running out of cash."):
+        assert news.invention(false, source.statements)
 
 
 def test_accept_ignores_malformed_items_and_bounds_length():
@@ -74,7 +87,7 @@ def world(session):
     session.flush()
     event = Event(world_id=world.id, tick=30, day=2, kind="price", category="company", title="Emberline cuts prices by 12%", description=SOURCE)
     articles = [
-        NewsArticle(world_id=world.id, day=2, category="company", headline=f"Emberline cuts prices {i}", body=SOURCE, importance=i, author="template")
+        NewsArticle(world_id=world.id, day=2, category="company", headline=f"Emberline cuts prices {i}", body=SOURCE, importance=i, author="Novara Newswire")
         for i in (1, 2)
     ]
     session.add_all([event, *articles])
@@ -111,7 +124,7 @@ def test_polish_keeps_only_the_faithful_rewrite(session, world):
     ]}))
     assert news.polish(world.id, 2, settings=settings(), claude=claude) == 1
     session.expire_all()
-    assert (first.author, second.author) == ("anthropic", "template")
+    assert (first.author, second.author) == ("anthropic", "Novara Newswire")
     assert first.headline == "Emberline makes its lamp cheaper" and second.body == SOURCE
     call = session.scalars(select(AiCall).where(AiCall.world_id == world.id)).one()
     assert (call.category, call.ok, call.input_tokens, call.cost_usd) == ("news", True, 900, Decimal("0.010000"))
