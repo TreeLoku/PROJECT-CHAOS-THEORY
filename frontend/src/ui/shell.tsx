@@ -78,6 +78,7 @@ function Controls({ status }: { status: Schema<"WorldStatus"> }) {
         <label className="flex items-center gap-2 text-sm text-muted">
           Speed
           <select
+            aria-label="Simulation speed"
             value={status.speed}
             disabled={busy}
             onChange={(event) => speed.mutate({ speed: Number(event.target.value) })}

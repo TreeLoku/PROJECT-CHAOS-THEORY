@@ -46,7 +46,8 @@ function SignIn({ enabled }: { enabled: boolean }) {
 }
 
 function SpeedForm({ speed }: { speed: number }) {
-  const [value, setValue] = useState(String(speed));
+  const [draft, setDraft] = useState<string | null>(null);
+  const value = draft ?? String(speed);
   const save = useCommand<{ speed: number }>("POST", "/simulation/speed");
   const minutes = 24 / Number(value);
   return (
@@ -54,13 +55,13 @@ function SpeedForm({ speed }: { speed: number }) {
       className="space-y-3"
       onSubmit={(event) => {
         event.preventDefault();
-        save.mutate({ speed: Number(value) });
+        save.mutate({ speed: Number(value) }, { onSuccess: () => setDraft(null) });
       }}
     >
       <Field label="Speed, virtual hours per real minute" hint={Number.isFinite(minutes) && minutes > 0 ? `A virtual day takes ${minutes < 1 ? `${decimal(minutes * 60, 1)} seconds` : `${decimal(minutes, 1)} minutes`}.` : undefined}>
-        <input type="number" min={0.1} max={6000} step="any" required value={value} onChange={(e) => setValue(e.target.value)} className={FIELD} />
+        <input type="number" min={0.1} max={6000} step="any" required value={value} onChange={(e) => setDraft(e.target.value)} className={FIELD} />
       </Field>
-      <Button type="submit" disabled={save.isPending}>Save speed</Button>
+      <Button type="submit" disabled={save.isPending || draft === null}>Save speed</Button>
       <Outcome command={save} done="Speed saved." />
     </form>
   );
@@ -73,29 +74,36 @@ export function fraction(percentage: string, digits: number): string {
 const asPercentage = (value: string) => String(Number((Number(value) * 100).toFixed(4)));
 
 function PolicyForm({ world }: { world: Schema<"WorldSettings"> }) {
-  const [sales, setSales] = useState(asPercentage(world.sales_tax_rate));
-  const [corporate, setCorporate] = useState(asPercentage(world.corporate_tax_rate));
-  const [interest, setInterest] = useState(asPercentage(world.base_interest_rate));
+  // Only what was typed is kept here, so a rate changed by the government in the meantime is not sent back.
+  const [draft, setDraft] = useState<{ sales?: string; corporate?: string; interest?: string }>({});
+  const sales = draft.sales ?? asPercentage(world.sales_tax_rate);
+  const corporate = draft.corporate ?? asPercentage(world.corporate_tax_rate);
+  const interest = draft.interest ?? asPercentage(world.base_interest_rate);
   const save = useCommand<Schema<"SettingsPatch">>("PATCH", "/world/settings");
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    save.mutate({
-      sales_tax_rate: fraction(sales, 4), corporate_tax_rate: fraction(corporate, 4), base_interest_rate: fraction(interest, 6),
-    });
+    save.mutate(
+      {
+        sales_tax_rate: draft.sales === undefined ? null : fraction(sales, 4),
+        corporate_tax_rate: draft.corporate === undefined ? null : fraction(corporate, 4),
+        base_interest_rate: draft.interest === undefined ? null : fraction(interest, 6),
+      },
+      { onSuccess: () => setDraft({}) },
+    );
   }
   return (
     <form className="space-y-3" onSubmit={submit}>
       <Field label="Sales tax, %">
-        <input type="number" min={0} max={50} step={0.01} required value={sales} onChange={(e) => setSales(e.target.value)} className={FIELD} />
+        <input type="number" min={0} max={50} step={0.01} required value={sales} onChange={(e) => setDraft({ ...draft, sales: e.target.value })} className={FIELD} />
       </Field>
       <Field label="Corporate tax, %">
-        <input type="number" min={0} max={90} step={0.01} required value={corporate} onChange={(e) => setCorporate(e.target.value)} className={FIELD} />
+        <input type="number" min={0} max={90} step={0.01} required value={corporate} onChange={(e) => setDraft({ ...draft, corporate: e.target.value })} className={FIELD} />
       </Field>
       <Field label="Base interest rate, % per virtual day" hint="Rates apply from the next virtual hour.">
-        <input type="number" min={0} max={5} step={0.0001} required value={interest} onChange={(e) => setInterest(e.target.value)} className={FIELD} />
+        <input type="number" min={0} max={5} step={0.0001} required value={interest} onChange={(e) => setDraft({ ...draft, interest: e.target.value })} className={FIELD} />
       </Field>
-      <Button type="submit" disabled={save.isPending}>Save rates</Button>
+      <Button type="submit" disabled={save.isPending || Object.keys(draft).length === 0}>Save rates</Button>
       <Outcome command={save} done="Rates saved." />
     </form>
   );
@@ -200,7 +208,7 @@ function Configuration({ settings }: { settings: Schema<"SettingsOut"> }) {
 
 export function Settings() {
   const session = useSession();
-  const settings = useApi<Schema<"SettingsOut">>("fixed", "/world/settings");
+  const settings = useApi<Schema<"SettingsOut">>("day", "/world/settings");
   const logout = useCommand("POST", "/auth/logout");
   const admin = session.data?.admin ?? false;
   const world = settings.data?.world;
@@ -218,11 +226,8 @@ export function Settings() {
         <Panes columns="lg:grid-cols-3">
           {world && (
             <>
-              {/* Keyed on the saved values, so the forms restart when those change. */}
-              <Pane title="Simulation speed"><SpeedForm key={world.speed} speed={world.speed} /></Pane>
-              <Pane title="Government and central bank">
-                <PolicyForm key={`${world.sales_tax_rate} ${world.corporate_tax_rate} ${world.base_interest_rate}`} world={world} />
-              </Pane>
+              <Pane title="Simulation speed"><SpeedForm speed={world.speed} /></Pane>
+              <Pane title="Government and central bank"><PolicyForm world={world} /></Pane>
             </>
           )}
           <Pane title={world ? "Reset world" : "Create a world"}><ResetForm /></Pane>

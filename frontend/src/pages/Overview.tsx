@@ -55,7 +55,7 @@ export function Overview() {
   const history = useApi<Schema<"EconomyHistory">>("day", "/economy/history", { days });
   const companies = useCompanies();
   const news = useFeed<Schema<"NewsOut">>("day", "/news", { limit: 5 });
-  const feed = useFeed<Schema<"EventOut">>("hour", "/events", { limit: 12 });
+  const feed = useFeed<Schema<"EventOut">>("hour", "/events", { limit: 16 });
   const major = useFeed<Schema<"EventOut">>("hour", "/events", { limit: 6, major: true });
 
   return (
@@ -100,17 +100,12 @@ export function Overview() {
       </Panes>
       <Loaded query={overview}>{(data) => <Headline overview={data} />}</Loaded>
       <Panes columns="xl:grid-cols-[1fr_26rem]">
-        <Pane title="The twelve companies" flush>
-          <Loaded query={companies}>
-            {(rows) => (
-              <Table label="Companies" rows={rows} columns={COLUMNS} rowKey={(c) => c.id} initialSort={{ header: "Valuation, NCR", descending: true }} />
-            )}
-          </Loaded>
-        </Pane>
         <div className="grid content-start gap-px bg-line">
-          <Pane title="Live activity">
-            <Loaded query={feed}>
-              {() => (feed.items.length ? <EventList events={feed.items} /> : <Empty>Nothing has happened yet.</Empty>)}
+          <Pane title="The twelve companies" flush>
+            <Loaded query={companies}>
+              {(rows) => (
+                <Table label="Companies" rows={rows} columns={COLUMNS} rowKey={(c) => c.id} initialSort={{ header: "Valuation, NCR", descending: true }} />
+              )}
             </Loaded>
           </Pane>
           <Pane title="Headlines" actions={<TextLink to="/news">News</TextLink>} className="h-full">
@@ -132,6 +127,11 @@ export function Overview() {
             </Loaded>
           </Pane>
         </div>
+        <Pane title="Live activity">
+          <Loaded query={feed}>
+            {() => (feed.items.length ? <EventList events={feed.items} /> : <Empty>Nothing has happened yet.</Empty>)}
+          </Loaded>
+        </Pane>
       </Panes>
     </Page>
   );
