@@ -45,6 +45,12 @@ function prop(kind: "tablet" | "phone"): BufferGeometry {
 }
 const props = new Map<string, BufferGeometry>();
 
+/** Shapes and cloth are kept for the next visit, but they must let go of the renderer that drew them. */
+export function releaseShared() {
+  shared?.dispose();
+  for (const g of [...geometries.flatMap((level) => [...level.values()]), ...props.values()]) g.dispose();
+}
+
 /** A person seen from close by, with a skeleton of their own. */
 export class Character {
   readonly mesh: SkinnedMesh;

@@ -12,7 +12,7 @@ export interface TimeSource {
   next_tick_at: string | null;
 }
 
-/** From this speed on, hours pass faster than the page refetches, so the clock runs ahead on its own between two answers. */
+/** From this speed on, several hours are booked between two answers. The clock then plays them one answer behind, evenly, and never runs ahead of the books. */
 const FREE_RUNNING = 15;
 /** Seconds to play one stepped hour while the simulation is paused. */
 const STEP_SECONDS = 4;
@@ -21,7 +21,7 @@ export function targetTime(source: TimeSource, now: number): Hours {
   const tick = Math.max(0, source.current_tick);
   if (source.status !== "running" || !source.next_tick_at) return tick + 0.5;
   const elapsed = 1 + ((now - Date.parse(source.next_tick_at)) / 60_000) * source.speed;
-  return tick + Math.max(0, source.speed >= FREE_RUNNING ? elapsed : Math.min(0.999, elapsed));
+  return tick + Math.max(0, source.speed >= FREE_RUNNING ? 0.999 : Math.min(0.999, elapsed));
 }
 
 export class WorldClock {
@@ -30,6 +30,10 @@ export class WorldClock {
   private last = 0;
   /** While paused: how far a step still has to be played. */
   private playTo = 0;
+  /** At high speed: when the last hours arrived, how long answers take, and the pace that spreads them out. */
+  private arrived: number | null = null;
+  private interval = 2;
+  private pace = 0;
   private readonly now: () => number;
   /** Development only: stands still at this moment. */
   pinned: Hours | null = null;
@@ -39,6 +43,12 @@ export class WorldClock {
   }
 
   sync(source: TimeSource): void {
+    if (this.shown !== null && source.current_tick > (this.source?.current_tick ?? -1)) {
+      const now = this.now();
+      if (this.arrived !== null) this.interval += (Math.min(10, Math.max(0.2, (now - this.arrived) / 1000)) - this.interval) * 0.4;
+      this.arrived = now;
+      this.pace = (source.current_tick + 0.999 - this.shown) / this.interval;
+    }
     this.source = source;
   }
 
@@ -58,18 +68,20 @@ export class WorldClock {
     const source = this.source;
     if (!source) return;
     const now = this.now();
-    const seconds = Math.min(0.25, Math.max(0, (now - this.last) / 1000));
+    const real = Math.max(0, (now - this.last) / 1000);
+    const seconds = Math.min(0.25, real);
     this.last = now;
     const target = targetTime(source, now);
     const tick = Math.max(0, source.current_tick);
     if (source.status === "running") this.playTo = 0;
-    if (this.shown === null || target < this.shown - 2 || target > this.shown + 48) {
+    if (this.shown === null || target < this.shown - 2 || target > this.shown + Math.max(48, source.speed / 2)) {
       this.shown = target; // the first answer, a new world, or a long absence
     } else if (source.status === "running") {
       // Catch up gently, never run backwards.
       const pace = (source.speed / 60) * seconds;
       const gap = target - this.shown;
-      if (gap > 0) this.shown += Math.min(gap, pace + gap * Math.min(1, seconds * 1.5));
+      if (gap > 0 && source.speed >= FREE_RUNNING) this.shown += Math.min(gap, this.pace * Math.min(5, real));
+      else if (gap > 0) this.shown += Math.min(gap, pace + gap * Math.min(1, seconds * 1.5));
     } else {
       // A step while paused: play the hours that were added, then stand still again.
       if (this.shown < tick) this.playTo = tick + 0.5;
