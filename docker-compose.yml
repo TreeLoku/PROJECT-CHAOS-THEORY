@@ -9,6 +9,7 @@ x-backend: &backend
   image: novara-backend
   read_only: true
   tmpfs: [/tmp]
+  mem_limit: 2g
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
   restart: unless-stopped
