@@ -3,11 +3,11 @@
 import pytest
 import reckless_ceo
 from invariants import impossible
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from chaos.db import transaction
 from chaos.ledger.service import reconcile
-from chaos.models import World
+from chaos.models import AgentDecision, DecisionAction, World
 from chaos.worker import runner
 from chaos.world.genesis import create_world
 
@@ -51,3 +51,21 @@ def test_reckless_worlds_replay_identically(database, monkeypatch):
 @pytest.mark.parametrize("seed", range(10, 16))
 def test_reckless_companies_for_a_long_time(database, monkeypatch, seed):
     play(seed, 45, monkeypatch)
+
+
+def test_an_action_with_a_malformed_company_does_not_stop_the_day(world_id, monkeypatch):
+    """Refused actions are stored as the model wrote them, and everything that reads them later has to cope."""
+
+    def decide(world_id, day):
+        reckless_ceo.gather_decisions(world_id, day)
+        with transaction() as s:
+            for d in s.scalars(select(AgentDecision).where(AgentDecision.day == day)):
+                for position, company_id in enumerate(([1], {"id": 1}, "1", None, 1.5), start=50):
+                    raw = {"type": "visit_business", "company_id": company_id, "purpose": "network"}
+                    s.add(DecisionAction(decision_id=d.id, position=position, type=raw["type"], parameters=raw))
+
+    monkeypatch.setattr(runner.service, "gather_decisions", decide)
+    with transaction() as s:
+        s.get_one(World, world_id).status = "running"
+    for _ in range(48):
+        assert runner.run_next_tick(world_id)

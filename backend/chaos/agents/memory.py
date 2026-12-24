@@ -218,13 +218,19 @@ class _Recorder:
             tags.append(f"region:{region}")
         return tags
 
+    def _company(self, parameters: dict) -> Company | None:
+        """The company an action names. Refused actions are kept as the model wrote them, so this can be anything."""
+        company_id = parameters.get("company_id")
+        return self.ctx.companies.get(company_id) if isinstance(company_id, int) else None
+
     def _describe(self, action: DecisionAction) -> str:
         p = action.parameters
         label = _own(action.type, 30).replace("_", " ")
         product_id = p.get("product_id")
         product = self.ctx.products.get(product_id) if isinstance(product_id, int) else None
-        if action.type == "visit_business" and p.get("company_id") in self.ctx.companies:
-            label, product = f"visit {_quote(self.ctx.companies[p['company_id']].name)} to {_own(p.get('purpose', ''), 10)}", None
+        host = self._company(p)
+        if action.type == "visit_business" and host:
+            label, product = f"visit {_quote(host.name)} to {_own(p.get('purpose', ''), 10)}", None
         subject = product.name if product else p.get("name") or p.get("region") or p.get("kind") or p.get("role") or p.get("resource")
         parts = [label]
         if subject:
@@ -289,7 +295,7 @@ class _Recorder:
         """What I saw at a rival's, whom I went to see, and who came to see me."""
         for owner_id, decisions in sorted(self.decisions.items()):
             for a in (a for d in decisions if d.day == self.day for a in self.actions[d.id]):
-                host = self.ctx.companies.get(a.parameters.get("company_id") or 0)
+                host = self._company(a.parameters)
                 if a.type != "visit_business" or a.status != "executed" or host is None or company.id not in (owner_id, host.id):
                     continue
                 other = host if owner_id == company.id else self.ctx.companies[owner_id]
