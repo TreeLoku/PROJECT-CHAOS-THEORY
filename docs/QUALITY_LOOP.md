@@ -38,13 +38,14 @@ It needs git, uv, Docker (for a throwaway test database) and, for `run`, a signe
 | Slowdown | 25% on the benchmark | |
 
 A change is rolled back when a check fails, a test disappears or stops passing, it touches a protected path (migrations,
-the ledger, test foundations, dependencies, Docker, CI, this loop) or it exceeds a limit.
+the ledger, test foundations, dependencies, Docker, CI, this loop) files change while the checks run, or it
+exceeds a limit. Everything outside git is removed before and after each attempt, installed packages included.
 
 ## What it cannot do
 
 * **Merge or push.** You review the branch and decide.
 * **Reach your world.** It works in its own worktree and database container. A server named with `--test-server` is refused
-  if it is the one in `CHAOS_DATABASE_URL`. Secrets are removed from the environment of everything it starts.
+  if the application could be using it (`CHAOS_DATABASE_URL`, a `.env` file or the default on port 5432). Secrets are removed from the environment of everything it starts.
 * **Run twice at once**, or go on after `stop`.
 
 One risk remains: the checks execute code the agent wrote, with your user's rights. For unattended runs use a separate

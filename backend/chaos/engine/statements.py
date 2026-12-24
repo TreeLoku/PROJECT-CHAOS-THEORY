@@ -14,6 +14,7 @@ from ..models import (
     Employee,
     Investment,
     MarketPrice,
+    Shareholder,
     Transaction,
 )
 from ..money import ZERO, money
@@ -122,6 +123,20 @@ def _market_shares(ctx: Context) -> dict[int, float]:
     return {e: float(a / arena[e]) for e, a in own.items() if arena[e]}
 
 
+def net_assets(ctx: Context, company: Company) -> Decimal:
+    """Equity, with stakes in other companies counted at their share of what those companies really own.
+
+    At purchase price, companies that keep investing in each other would all grow rich from the same money."""
+    ledger = ctx.ledger
+    stakes = ZERO
+    for held in ctx.session.scalars(
+        select(Shareholder).where(Shareholder.holder_entity_id == company.entity_id, Shareholder.shares > 0).order_by(Shareholder.id)
+    ):
+        target = ctx.companies[held.company_id]
+        stakes += max(ZERO, ledger.tangible_equity(target.entity_id)) * held.shares / target.shares_outstanding
+    return money(ledger.equity(company.entity_id) - ledger.balance(company.entity_id, "investments") + stakes)
+
+
 def value_company(ctx: Context, company: Company, today: CompanyFinance) -> Decimal:
     """Net assets, plus thirty days of recent average operating profit (one-off gains excluded), plus a brand premium on recent sales."""
     profit, revenue = ctx.session.execute(
@@ -132,7 +147,7 @@ def value_company(ctx: Context, company: Company, today: CompanyFinance) -> Deci
     # Always over fourteen days: a young company is not judged as if its founding costs came back every day.
     profit, revenue = Decimal(profit or 0) / 14, Decimal(revenue or 0) / 14
     brand = revenue * Decimal(str(max(0.0, company.reputation - 40) / 100)) * 8
-    fair = max(ZERO, today.equity + profit * (30 if profit > 0 else 12) + brand)
+    fair = max(ZERO, net_assets(ctx, company) + profit * (30 if profit > 0 else 12) + brand)
     return money(fair if today.day <= 1 else (company.valuation + fair) / 2)
 
 

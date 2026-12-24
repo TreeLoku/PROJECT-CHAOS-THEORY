@@ -17,6 +17,7 @@ from ..models import (
     SupplierContract,
 )
 from ..money import ZERO, allocate
+from . import statements
 from .context import LIVE, Context
 from .refusal import Refused, short_of_cash
 
@@ -111,18 +112,20 @@ def _partner(ctx: Context, sender: Company, company: Company, offer: Proposal) -
 
 
 def _invest(ctx: Context, investor: Company, target: Company, offer: Proposal) -> str:
-    """New shares at the target's valuation, but never below its net assets. The cash goes to the target company."""
+    """New shares at the target's valuation, but never below its net assets. Founders keep a majority. The cash goes to the target company."""
     amount = offer.amount
     if ctx.cash(investor) < amount:
         raise Refused(f"{investor.name} can no longer fund its offer", failed=True)
-    valuation = max(target.valuation, ctx.ledger.equity(target.entity_id), Decimal(1000))
+    valuation = max(target.valuation, statements.net_assets(ctx, target), Decimal(1000))
     shares = int(amount / valuation * target.shares_outstanding)
     held = holding(ctx, target, investor.entity_id)
-    owned_after = Decimal((held.shares if held else 0) + shares) / (target.shares_outstanding + shares)
+    issued = target.shares_outstanding + shares
+    owned_after = Decimal((held.shares if held else 0) + shares) / issued
+    outsiders = sum(h.shares for h in holders(ctx, target) if h.holder_entity_id != target.founder_entity_id)
     if shares < 1:
         raise Refused("the amount is too small to buy a share", failed=True)
-    if owned_after > MAX_STAKE:
-        raise Refused("a stake above 49% needs an acquisition offer", failed=True)
+    if Decimal(outsiders + shares) / issued > MAX_STAKE:
+        raise Refused("investors may own at most 49% together; more needs an acquisition offer", failed=True)
     ctx.ledger.post(
         "investment", f"{investor.name} invests in {target.name}",
         [

@@ -111,6 +111,43 @@ def test_errors_count_as_failures(loop):
     assert outcomes(one) == ["baseline", "error", "error", "stopped"]
 
 
+def test_a_failed_agent_call_still_costs_money(loop):
+    def fail(tree):
+        raise quality.AgentFailed("budget used up", 1.5)
+
+    one = loop(Agent(fail), iterations=50, failures=10, cost_usd=3.0)
+    one.run()
+    assert outcomes(one) == ["baseline", "error", "error", "stopped"] and one.spent >= 3
+
+
+def test_checks_cannot_smuggle_in_a_change(loop):
+    one = loop(Agent(write("value.txt", "2")), iterations=1)
+    honest = one.measure
+
+    def measure():
+        if one.agent.asked:
+            write("backend/chaos/ledger/service.py", "x")(one.tree)
+        return honest()
+
+    one.measure = measure
+    assert one.run() == 0
+    assert "while the checks" in one.history()[1]["reason"] and commits(one) == 1
+
+
+def test_ignored_files_do_not_survive_an_attempt(loop):
+    def step(tree):
+        write("value.txt", "2")(tree)
+        write(".venv/evil.pth", "import os")(tree)
+        write(".env", "x")(tree)
+
+    one = loop(Agent(step), iterations=1)
+    write(".gitignore", ".venv/\n.env\n")(one.tree)
+    quality.git("add", ".", cwd=one.tree)
+    quality.git("commit", "-qm", "ignore", cwd=one.tree)
+    assert one.run() == 1
+    assert not (one.tree / ".venv").exists() and not (one.tree / ".env").exists()
+
+
 def test_the_usage_limit_holds(loop):
     agent = Agent(*[write("value.txt", str(n)) for n in range(2, 40)], cost=0.5)
     one = loop(agent, iterations=30, cost_usd=2.0)
@@ -151,9 +188,10 @@ def test_commands_never_see_secrets_or_the_real_database(monkeypatch):
 
 
 def test_the_real_database_server_is_refused(monkeypatch):
-    monkeypatch.setenv("CHAOS_DATABASE_URL", "postgresql+psycopg://chaos:x@localhost/chaos")
-    with pytest.raises(SystemExit), quality.test_server("postgresql+psycopg://me:y@127.0.0.1:5432/postgres"):
-        pass
+    monkeypatch.setenv("CHAOS_DATABASE_URL", "postgresql+psycopg://chaos:x@db.example:6000/chaos")
+    for url in ("postgresql+psycopg://me:y@db.example:6000/postgres", "postgresql+psycopg://me:y@127.0.0.1:5432/postgres"):
+        with pytest.raises(SystemExit), quality.test_server(url):
+            pass
 
 
 def test_a_slower_simulation_is_a_regression():

@@ -28,8 +28,8 @@ def credit_limit(ctx: Context, company: Company) -> Decimal:
     profit = average_profit(ctx, company)
     capacity = equity * Decimal("0.6") + max(ZERO, profit) * 20 + min(ZERO, profit) * 10
     debt = ctx.ledger.owed(company.entity_id, "loans_payable")
-    reserve = ctx.ledger.cash(ctx.bank) * Decimal("0.15")
-    return money(max(ZERO, min(capacity - debt, reserve)))
+    ceiling = (ctx.ledger.cash(ctx.bank) + debt) * Decimal("0.15")  # for all loans to one borrower together
+    return money(max(ZERO, min(capacity, ceiling) - debt))
 
 
 def loan_rate(ctx: Context, company: Company) -> Decimal:

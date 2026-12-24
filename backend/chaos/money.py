@@ -1,6 +1,6 @@
 """Money is always a Decimal with two places. Floats never touch a balance."""
 
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 
 ZERO = Decimal("0.00")
 CENT = Decimal("0.01")
@@ -14,10 +14,14 @@ def money(value: Decimal | int | float | str) -> Decimal:
 
 
 def allocate(total: Decimal, weights: list[Decimal]) -> list[Decimal]:
-    """Split `total` by weight so the parts add up to it exactly (largest share absorbs rounding)."""
+    """Split `total` (not negative) by weight. The parts are never negative and add up to it exactly: everyone is rounded
+    down, and the cents that are left go to those who lost most by that."""
     weight_sum = sum(weights, Decimal(0))
     if not weights or weight_sum <= 0:
         return [ZERO for _ in weights]
-    parts = [money(total * w / weight_sum) for w in weights]
-    parts[max(range(len(weights)), key=lambda i: weights[i])] += total - sum(parts, ZERO)
+    exact = [total * w / weight_sum for w in weights]
+    parts = [e.quantize(CENT, rounding=ROUND_DOWN) for e in exact]
+    left = int((total - sum(parts, ZERO)) / CENT)
+    for i in sorted(range(len(parts)), key=lambda i: (parts[i] - exact[i], i))[:left]:
+        parts[i] += CENT
     return parts

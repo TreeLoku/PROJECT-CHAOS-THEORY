@@ -19,6 +19,7 @@ from ..models import (
     Company,
     CompanyRegion,
     DecisionAction,
+    Event,
     Loan,
     Market,
     Product,
@@ -27,7 +28,7 @@ from ..models import (
     SupplierContract,
 )
 from ..money import ZERO, money
-from . import credit, deals, labour
+from . import credit, deals, economy, labour
 from .context import Context
 from .production import TIERS, buy_materials, write_off_stock
 from .refusal import Refused, short_of_cash
@@ -37,6 +38,7 @@ log = logging.getLogger(__name__)
 OUTLET_FEE = Decimal("500.00")
 NEW_MARKET_FEE = Decimal("2000.00")
 MAX_PRODUCTS = 6
+CONTRACT_PAUSE = 30  # days before a supplier trusts a broken promise again
 MAX_MARKETS = 18
 
 
@@ -70,6 +72,7 @@ def carry_out_decisions(ctx: Context) -> None:
 def _execute(ctx: Context, order: Order) -> None:
     """Each action runs in its own savepoint: it happens completely or not at all, and cannot take the tick down with it."""
     ctx.session.flush()
+    name = order.company.name  # after a failed flush the company cannot be read until the rollback
     mark, savepoint = ctx.ledger.mark(), ctx.session.begin_nested()
     try:
         detail = HANDLERS[order.action.type](ctx, order.company, order.action)
@@ -81,7 +84,7 @@ def _execute(ctx: Context, order: Order) -> None:
     except InsufficientFunds:
         status, reason = "failed", "not enough cash"
     except Exception:
-        log.exception("action %s of %s failed unexpectedly", order.action.type, order.company.name)
+        log.exception("action %s of %s failed unexpectedly", order.action.type, name)
         status, reason = "failed", "the action could not be completed"
     savepoint.rollback()
     ctx.ledger.rollback(mark)
@@ -358,11 +361,13 @@ def adjust_salaries(ctx: Context, company: Company, act: a.AdjustSalaries) -> st
     team = ctx.staff[company.id]
     if not team:
         raise Refused("there are no employees")
+    if act.percent < 0 and any(person.unpaid_wages > 0 for person in team):
+        raise Refused("pay the wages you owe before cutting salaries")
     factor = 1 + Decimal(str(act.percent)) / 100
     left = 0
     for person in list(team):
         salary = money(person.salary * factor)
-        if salary < person.salary_expectation * Decimal("0.95") and act.percent < 0 and person.unpaid_wages == 0:
+        if salary < person.salary_expectation * Decimal("0.95") and act.percent < 0:
             labour.release(ctx, person)
             left += 1
         else:
@@ -388,6 +393,11 @@ def negotiate_supplier(ctx: Context, company: Company, act: a.NegotiateSupplier)
         raise Refused(f"there is no supplier {act.supplier_id}")
     if any(c.company_id == company.id and c.supplier_id == supplier.id for c in ctx.contracts):
         raise Refused("you already have a contract with this supplier")
+    broken = ctx.session.scalars(
+        select(Event).where(Event.company_id == company.id, Event.kind == "contract_ended", Event.day > ctx.day - CONTRACT_PAUSE)
+    )
+    if any(e.data.get("supplier_id") == supplier.id for e in broken):
+        raise Refused(f"{supplier.name} remembers the volume you promised and did not buy", failed=True)
     volume = min(1.0, act.daily_volume / supplier.daily_capacity * 4)
     commitment = min(1.0, act.term_days / 60)
     standing = (company.reputation - 50) / 100
@@ -466,14 +476,15 @@ def end_lease(ctx: Context, company: Company, act: a.EndLease) -> str:
         raise Refused(f"property {act.property_id} is not leased by you")
     if ctx.headcount_capacity(company.id) - place.capacity < len(ctx.staff[company.id]):
         raise Refused("the remaining premises cannot hold your staff")
-    if place.kind == "outlet":
+    others = [p for p in ctx.leases[company.id] if p.id != place.id and p.region_id == place.region_id and p.kind == "outlet"]
+    if place.kind == "outlet" and not others and place.region_id != company.home_region_id:
         ctx.session.execute(
             CompanyRegion.__table__.delete().where(  # type: ignore[attr-defined]
                 CompanyRegion.company_id == company.id, CompanyRegion.region_id == place.region_id
             )
         )
         ctx.company_regions[company.id].discard(place.region_id)
-    elif len([p for p in ctx.leases[company.id] if p.kind != "outlet"]) == 1:
+    elif place.kind != "outlet" and len([p for p in ctx.leases[company.id] if p.kind != "outlet"]) == 1:
         raise Refused("a company needs at least one workplace")
     place.tenant_company_id, place.leased_day = None, None
     ctx.leases[company.id].remove(place)
@@ -521,6 +532,7 @@ def open_market(ctx: Context, company: Company, act: a.OpenMarket) -> str:
     ctx.session.flush()
     ctx.markets[market.id] = market
     ctx.market_by_key[key] = market
+    economy.open_market_row(ctx, market)
     company.innovation = round(min(100.0, company.innovation + 10), 2)
     ctx.event("market_created", "market", f"{company.name} creates a new market: {act.name}", act.description, major=True,
               company=company, market_id=market.id)

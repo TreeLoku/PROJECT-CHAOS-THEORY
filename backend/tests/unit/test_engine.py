@@ -5,6 +5,8 @@ from collections import Counter
 from decimal import Decimal
 
 import pytest
+from hypothesis import example, given
+from hypothesis import strategies as st
 from sqlalchemy import func, select
 
 from chaos.engine import (
@@ -438,10 +440,97 @@ def test_a_young_company_is_not_worthless(bench):
     assert stake / company.shares_outstanding < 0.11
 
 
-def test_allocate_is_exact():
-    for total in ("0.01", "100.00", "33.33"):
-        parts = allocate(money(total), [Decimal(1), Decimal(1), Decimal(1)])
-        assert sum(parts) == money(total)
+@given(
+    total=st.decimals(0, 100_000, places=2, allow_nan=False),
+    weights=st.lists(st.decimals(0, 10_000, places=2, allow_nan=False), min_size=1, max_size=60).filter(any),
+)
+@example(total=Decimal("0.30"), weights=[Decimal(95)] * 45)
+def test_allocate_is_exact_and_never_negative(total, weights):
+    parts = allocate(total, weights)
+    assert sum(parts) == total and min(parts) >= 0
+
+
+def test_a_bankruptcy_with_only_cents_left_does_not_stop_the_world(bench, books_balance):
+    company = bench.found()
+    bench.act(company, {"type": "lease_property", "region": "solhaven", "kind": "factory"},
+              {"type": "hire", "role": "production", "count": 25, "daily_salary": "150"})
+    ctx = bench.ctx
+    ctx.pay(company.entity_id, ctx.general, ctx.cash(company), "marketing", "revenue", "marketing", "Spent it all")
+    closing.close_operating_costs(ctx)
+    ctx.pay(ctx.general, company.entity_id, Decimal("0.05"), "operations", "income", "test_grant", "Five cents")
+    assert len(ctx.staff[company.id]) > 5  # more people than there are cents to share fairly
+    insolvency.liquidate(ctx, company)
+    assert company.status == "bankrupt" and ctx.cash(company) == 0
+    books_balance()
+
+
+def test_circular_investments_make_nobody_richer(bench, books_balance):
+    firms = [bench.found(i) for i in range(3)]
+    for day in range(2, 16):
+        ctx = bench.at(day, 6)
+        for a in firms:
+            for b in firms:
+                if a is not b and ctx.cash(a) >= 400:
+                    bench.act(a, {"type": "propose_investment", "company_id": b.id, "amount": str(money(ctx.cash(a) * Decimal("0.45")))})
+                    offer = bench.session.scalar(select(Proposal.id).where(Proposal.status == "pending"))
+                    if offer:
+                        bench.act(b, {"type": "respond_proposal", "proposal_id": offer, "accept": True})
+        for offer in bench.session.scalars(select(Proposal).where(Proposal.status == "pending")):
+            offer.status = "expired"
+        ctx = bench.at(day, 23)
+        statements.close_markets(ctx)
+        statements.close_finances(ctx)
+    assert sum(ctx.cash(c) for c in firms) <= 30_000
+    assert all(c.valuation < 25_000 for c in firms) and sum(c.valuation for c in firms) < 60_000
+    for c in firms:
+        outside = bench.session.scalar(
+            select(func.sum(Shareholder.shares)).where(Shareholder.company_id == c.id, Shareholder.holder_entity_id != c.founder_entity_id)
+        )
+        assert (outside or 0) / c.shares_outstanding <= 0.49
+    books_balance()
+
+
+def test_all_loans_together_stay_under_the_banks_limit(bench):
+    company = bench.found()
+    bench.grant(company, "30000")
+    bank = bench.ctx.ledger.cash(bench.ctx.bank)
+    bench.ctx.pay(bench.ctx.bank, bench.ctx.general, bank * Decimal("0.8"), "transfers", "income", "test", "A smaller bank")
+    lendable = bench.ctx.ledger.cash(bench.ctx.bank)
+    bench.act(company, *[{"type": "take_loan", "amount": "1000000", "term_days": 30}] * 6)
+    assert bench.ctx.ledger.owed(company.entity_id, "loans_payable") <= lendable * Decimal("0.15") + 1
+
+
+def test_salaries_cannot_be_cut_while_wages_are_owed(bench):
+    company = bench.found()
+    bench.act(company, {"type": "hire", "role": "production", "count": 2, "daily_salary": "150"})
+    bench.ctx.staff[company.id][0].unpaid_wages = Decimal(150)
+    assert bench.act(company, {"type": "adjust_salaries", "percent": -20})[0].status == "rejected"
+
+
+def test_giving_up_a_spare_outlet_keeps_the_region(bench):
+    company = bench.found()
+    bench.act(company, {"type": "expand_region", "region": "meridia"})
+    first = next(p for p in bench.ctx.leases[company.id] if p.kind == "outlet")
+    spare = bench.session.scalar(select(Property).where(
+        Property.kind == "outlet", Property.region_id == first.region_id, Property.tenant_company_id.is_(None)).limit(1))
+    spare.tenant_company_id = company.id
+    bench.ctx.leases[company.id].append(spare)
+    bench.act(company, {"type": "end_lease", "property_id": spare.id})
+    assert first.region_id in bench.ctx.company_regions[company.id]
+    bench.act(company, {"type": "end_lease", "property_id": first.id})
+    assert bench.ctx.company_regions[company.id] == {company.home_region_id}
+
+
+def test_a_broken_promise_is_remembered(bench):
+    company = bench.found()
+    supplier = bench.ctx.suppliers[0]
+    offer = {"type": "negotiate_supplier", "supplier_id": supplier.id, "discount_pct": 1, "daily_volume": 5000, "term_days": 60}
+    assert bench.act(company, offer)[0].status == "executed"
+    ctx = bench.at(9, 0)
+    production.review_contracts(ctx)
+    bench.at(9, 6)
+    row = bench.act(company, offer)[0]
+    assert row.status == "failed" and "remembers" in row.detail
 
 
 def test_reports_reveal_nothing_private_about_rivals(bench):

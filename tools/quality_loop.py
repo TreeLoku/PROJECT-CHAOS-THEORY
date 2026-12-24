@@ -60,6 +60,14 @@ FOCUSES = (
 )
 
 
+class AgentFailed(Exception):
+    """The agent gave no usable answer. It may have cost money all the same."""
+
+    def __init__(self, reason: str, cost_usd: float):
+        super().__init__(reason)
+        self.cost_usd = cost_usd
+
+
 class Stopped(Exception):
     """A limit was reached or a person ended the run."""
 
@@ -185,8 +193,7 @@ def measure(shell: Shell, tree: Path, server: str) -> Measurement:
     result.tests = passed_tests(report)
     if (frontend / "package-lock.json").exists() and shutil.which("npm"):
         npm = shutil.which("npm") or "npm"
-        if not (frontend / "node_modules").exists():
-            check("dashboard install", [npm, "ci", "--no-fund", "--no-audit"], frontend)
+        check("dashboard install", [npm, "ci", "--no-fund", "--no-audit"], frontend)
         for script in ("lint", "test", "build"):
             check(f"dashboard {script}", [npm, "run", script], frontend)
     output = check("benchmark", ["uv", "run", "python", str(ROOT / "tools" / "benchmark.py")], backend)
@@ -231,7 +238,8 @@ class ClaudeAgent:
 
     def _ask(self, tree: Path, prompt: str, tools: str, budget: float, *extra: str) -> dict:
         command = [
-            "claude", "--print", prompt, "--output-format", "json", "--tools", tools, "--allowedTools", tools,
+            "claude", "--print", prompt, "--output-format", "json", "--tools", tools,
+            "--allowedTools", ",".join(f"{t}(./**)" for t in tools.split(",")),  # inside the worktree only
             "--permission-mode", "dontAsk", "--setting-sources", "project", "--strict-mcp-config", "--no-session-persistence",
             "--max-budget-usd", f"{max(budget, 0.01):.2f}", *extra,
         ]
@@ -245,7 +253,8 @@ class ClaudeAgent:
         lines = [line for line in output.splitlines() if line.startswith("{")]
         answer = json.loads(lines[-1]) if lines else {}
         if code or not answer or answer.get("is_error"):
-            raise RuntimeError(f"the agent failed: {str(answer.get('result') or output)[-500:]}")
+            # Without a statement of the cost, assume the worst: everything it was allowed to spend.
+            raise AgentFailed(f"the agent failed: {str(answer.get('result') or output)[-500:]}", float(answer.get("total_cost_usd") or budget))
         return answer
 
     def propose(self, tree: Path, state: Measurement, history: list[dict], focus: str, budget: float) -> Proposal:
@@ -307,7 +316,11 @@ class Loop:
 
     def undo(self) -> None:
         git("reset", "--hard", "--quiet", "HEAD", cwd=self.tree)
-        git("clean", "-fdq", cwd=self.tree)  # ignored files, such as installed packages, stay
+        self.sweep()
+
+    def sweep(self) -> None:
+        """Remove everything git does not hold, ignored files too: a change could hide in an installed package or in .env."""
+        git("clean", "-ffdxq", cwd=self.tree)
 
     def changed(self) -> tuple[list[str], int]:
         git("add", "--all", cwd=self.tree)
@@ -329,6 +342,7 @@ class Loop:
                 except Stopped:
                     raise
                 except Exception as error:
+                    self.spent += getattr(error, "cost_usd", 0.0)
                     self.undo()
                     self.record(outcome="error", reason=str(error)[:500])
                     failures += 1
@@ -359,12 +373,16 @@ class Loop:
             return self.reject(proposal, f"it touches protected files: {', '.join(blocked[:5])}")
         if lines > self.limits.changed_lines:
             return self.reject(proposal, f"{lines} changed lines is more than {self.limits.changed_lines}")
+        self.sweep()
+        inspected = git("write-tree", cwd=self.tree)
         after = self.measure()
         problems = regressions(before, after)
+        self.changed()
+        if git("write-tree", cwd=self.tree) != inspected:  # the checks run code the agent wrote
+            problems.append("files changed while the checks were running")
         if problems:
             return self.reject(proposal, "; ".join(problems))
         message = f"{proposal.title}\n\n{proposal.problem}\n\nBefore: {before.summary()}\nAfter: {after.summary()}"
-        git("add", "--all", cwd=self.tree)
         git("commit", "--quiet", "--no-verify", "-m", message, cwd=self.tree)
         self.record(
             outcome="kept", title=proposal.title, commit=git("rev-parse", "HEAD", cwd=self.tree), files=files, lines=lines,
@@ -388,9 +406,8 @@ def _short(m: Measurement) -> dict:
 def test_server(url: str | None):
     """A PostgreSQL server for the checks that holds nothing of value."""
     if url:
-        real = os.environ.get("CHAOS_DATABASE_URL")
-        if real and _place(real) == _place(url):
-            sys.exit("Refused: that is the server in CHAOS_DATABASE_URL, which may hold a real world. Use another server.")
+        if _place(url) in {_place(u) for u in real_databases()}:
+            sys.exit("Refused: the application uses that server, so it may hold a real world. Use another one, or Docker.")
         yield url
         return
     if not shutil.which("docker"):
@@ -412,6 +429,15 @@ def test_server(url: str | None):
         yield f"postgresql+psycopg://postgres:{password}@127.0.0.1:{port}/postgres"
     finally:
         subprocess.run(["docker", "rm", "--force", name], capture_output=True, check=False)
+
+
+def real_databases() -> list[str]:
+    """Every place the application could take its database from, its built-in default included."""
+    found = [os.environ.get("CHAOS_DATABASE_URL", ""), "postgresql://localhost:5432/chaos"]
+    for file in (ROOT / ".env", ROOT / "backend" / ".env"):
+        if file.exists():
+            found += re.findall(r"^\s*CHAOS_DATABASE_URL\s*=\s*[\"']?([^\s\"']+)", file.read_text(encoding="utf-8"), re.MULTILINE)
+    return [u for u in found if u]
 
 
 def _place(url: str) -> tuple[str, int]:

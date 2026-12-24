@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from sqlalchemy import func, select, update
 
-from ..models import Customer, EconomySnapshot, Employee, Event, MarketPrice, Proposal
+from ..models import Customer, EconomySnapshot, Employee, Event, Market, MarketPrice, Proposal
 from ..money import money
 from .context import Context
 
@@ -198,6 +198,17 @@ def calculate_demand(ctx: Context) -> None:
         c.budget_today = money(min(budget, cash))
 
 
+def open_market_row(ctx: Context, market: Market) -> None:
+    """Today's figures for one market, filled in while people shop and completed at the close."""
+    ctx.session.add(
+        MarketPrice(
+            world_id=ctx.world.id, market_id=market.id, day=ctx.day,
+            average_price=money(float(market.reference_price) * ctx.world.price_level), units_sold=0, company_revenue=0,
+            incumbent_revenue=0, products_offered=0, demand_index=market.demand_index, concentration=0.0,
+        )
+    )
+
+
 def update_markets(ctx: Context) -> None:
     """Step 5. Demand drifts around its long-run level; expired arrangements lapse; today's market rows open."""
     rng = ctx.rng("markets")
@@ -205,13 +216,7 @@ def update_markets(ctx: Context) -> None:
         season = 1 + 0.06 * math.sin(2 * math.pi * (ctx.day / 28 + m.labour_hours))
         goal = season * ctx.effect("market_demand", m.key)
         m.demand_index = round(min(2.5, max(0.4, m.demand_index + 0.35 * (goal - m.demand_index) + rng.gauss(0, 0.02))), 4)
-        ctx.session.add(
-            MarketPrice(
-                world_id=ctx.world.id, market_id=m.id, day=ctx.day, average_price=money(float(m.reference_price) * ctx.world.price_level),
-                units_sold=0, company_revenue=0, incumbent_revenue=0, products_offered=0, demand_index=m.demand_index,
-                concentration=0.0,
-            )
-        )
+        open_market_row(ctx, m)
     for c in ctx.live_companies:
         c.awareness = round(c.awareness * 0.97, 3)
         c.reputation = round(c.reputation + 0.01 * (50 - c.reputation), 3)

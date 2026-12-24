@@ -39,12 +39,13 @@ Money is Novara Credits (NCR), always in whole cents.
 * **Research** raises quality with diminishing returns over the day's total per product. Without it quality slips by 0.04 a
   day, because rivals improve. **Marketing** and sales staff raise awareness, which fades by 3% a day.
 * **Supplier contracts** give a discount for a promised volume. After seven days the supplier ends a contract if less than
-  half of the promise was bought.
+  half of the promise was bought, and refuses a new one for 30 days.
 * **Overheads**: 14 NCR a day, 3 per employee and 0.3% of the value of stock.
 
 ## Work
 
-* People accept a job at or above their expectation. Employees of incumbents move for 12% more. Hiring costs 40 NCR each.
+* People accept a job at or above their expectation. Employees of incumbents move for 12% more. Hiring costs 40 NCR each. Salaries
+  cannot be cut while wages are unpaid.
 * Premises limit the headcount: studio 5, workshop 14, factory 45.
 * 12% income tax is withheld. The unemployed receive 38 NCR a day, adjusted for the price level.
 * Filling jobs gets harder as fewer people are looking, so some unemployment remains in good times.
@@ -52,17 +53,19 @@ Money is Novara Credits (NCR), always in whole cents.
 ## Bank, tax and shares
 
 * Credit limit: 60% of tangible equity, plus 20 days of average profit (or minus 10 days of average loss), minus existing
-  debt. One borrower gets at most 15% of the bank's cash. Interest is the base rate plus a margin for risk.
+  debt. One borrower gets at most 15% of what the bank can lend, all its loans together. Interest is the base rate plus a margin for risk.
 * Tangible equity leaves out goodwill and stakes in other companies. Otherwise two companies could invest in each other and
   both look rich.
 * Shelf prices include sales tax. Weekly, companies hand it over and pay corporate tax on the week's profit after earlier
   losses.
-* **Valuation** is net assets, plus 30 days of average operating profit (12 days if it is a loss), plus a premium for
+* **Valuation** is net assets (stakes in other companies count for what those companies really own), plus 30 days of average operating profit (12 days if it is a loss), plus a premium for
   reputation on recent sales, averaged with yesterday's value. Averages always cover 14 days, so founding costs do not make a
   young company look worthless.
-* Investments buy new shares at the current valuation, or at net assets if those are higher, up to 49%. More requires an acquisition. The other side always
+* Investments buy new shares at the current valuation, or at net assets if those are higher. Investors own at most
+  49% together. More requires an acquisition. The other side always
   decides, within three days.
-* An acquisition pays all shareholders and transfers staff, products, stock, leases, contracts and debts.
+* An acquisition pays all shareholders and transfers staff, products, stock, leases and debts. The target's
+  supplier contracts and partnerships end.
 * Dividends may only come from profit, never from paid-in capital, and not while bills are unpaid.
 
 ## Failure
