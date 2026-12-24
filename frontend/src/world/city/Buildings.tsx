@@ -1,6 +1,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
-import { DynamicDrawUsage, InstancedMesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, type Mesh } from "three";
+import { BoxGeometry, MeshStandardMaterial, Object3D, type Group, type InstancedMesh, type Mesh } from "three";
+import type { WorldClock } from "../clock.ts";
 import type { CityState } from "../data.ts";
 import { dist } from "../layout/geometry.ts";
 import type { City } from "../layout/map.ts";
@@ -95,11 +96,6 @@ function Signs({ source }: { source: { signs: Map<number, readonly Sign[]>; dirt
 /** Invisible boxes that catch the pointer: one test per building instead of one per triangle. */
 function Hitboxes({ plan }: { plan: Plan }) {
   const lots = useMemo(() => plan.lots.filter((l) => l.kind !== "garden"), [plan]);
-  const mesh = useMemo(() => {
-    const m = new InstancedMesh(undefined, new MeshBasicMaterial({ visible: false }), lots.length);
-    m.instanceMatrix.setUsage(DynamicDrawUsage);
-    return m;
-  }, [lots]);
   const box = useRef<InstancedMesh>(null);
   useEffect(() => {
     const o = new Object3D();
@@ -112,8 +108,7 @@ function Hitboxes({ plan }: { plan: Plan }) {
       box.current?.setMatrixAt(i, o.matrix);
     });
     box.current?.computeBoundingSphere();
-    mesh.dispose();
-  }, [lots, mesh]);
+  }, [lots]);
   const at = (index: number | undefined) => (index === undefined ? null : lots[index]?.key ?? null);
   return (
     <instancedMesh
@@ -158,8 +153,39 @@ function Outline({ plan, which }: { plan: Plan; which: "selected" | "hovered" })
   return <mesh ref={mesh} geometry={geometry} raycast={() => null}><meshBasicMaterial color={which === "selected" ? "#ffc04a" : "#c9a25a"} toneMapped={false} /></mesh>;
 }
 
-export function Buildings({ state, city }: { state: CityState; city: City }) {
+/** The clock on the city hall shows the time of the simulation. */
+function TowerClock({ lot, clock }: { lot: Lot; clock: WorldClock }) {
+  const group = useRef<Group>(null);
+  const hand = useMemo(() => new BoxGeometry(1, 1, 0.05).translate(0, 0.42, 0), []);
+  useEffect(() => () => hand.dispose(), [hand]);
+  useFrame(() => {
+    const hour = clock.read() % 24;
+    group.current?.children.forEach((face) => {
+      const [short, long] = face.children;
+      if (short) short.rotation.z = (-hour / 12) * 2 * Math.PI;
+      if (long) long.rotation.z = -hour * 2 * Math.PI;
+    });
+  });
+  const back = lot.depth * 0.42;
+  return (
+    <group
+      ref={group} rotation-y={lot.heading}
+      position={[lot.front[0] - Math.sin(lot.heading) * back, 3 * FLOOR + 1 + 10, lot.front[1] - Math.cos(lot.heading) * back]}
+    >
+      {[0, 1, 2, 3].map((i) => (
+        <group key={i} rotation-y={(i * Math.PI) / 2}>
+          {[[0.16, 1.05], [0.1, 1.5]].map(([w, h], k) => (
+            <mesh key={k} geometry={hand} position={[0, 0, 2.8]} scale={[w!, h!, 1]} raycast={() => null}><meshStandardMaterial color="#2b2622" /></mesh>
+          ))}
+        </group>
+      ))}
+    </group>
+  );
+}
+
+export function Buildings({ state, city, clock }: { state: CityState; city: City; clock: WorldClock }) {
   const { plan } = city;
+  const hall = plan.lots.find((l) => l.kind === "city_hall");
   const tenants = useMemo(() => tenantsOf(state), [state]);
   const blocks = useMemo(() => plan.cells
     .map((cell) => ({ cell, lots: plan.lots.filter((l) => l.cell === cell.index) }))
@@ -185,6 +211,7 @@ export function Buildings({ state, city }: { state: CityState; city: City }) {
           version={JSON.stringify(lots.map((l) => tenants.get(l.key) ?? 0))}
         />
       ))}
+      {hall && <TowerClock lot={hall} clock={clock} />}
       <Signs source={source} />
       <Hitboxes plan={plan} />
       <Outline plan={plan} which="hovered" />

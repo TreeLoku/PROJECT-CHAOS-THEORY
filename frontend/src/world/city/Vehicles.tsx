@@ -6,7 +6,7 @@ import { signature } from "../contract.ts";
 import type { PeopleState } from "../data.ts";
 import { lengthOf, randomFor } from "../layout/geometry.ts";
 import type { City } from "../layout/map.ts";
-import { getPersonPose } from "../people/index.tsx";
+import { poseOf } from "../poses.ts";
 import { actions, useView } from "../store.ts";
 import { Builder } from "./builder.ts";
 import { ROAD_Y } from "./ground.ts";
@@ -20,8 +20,9 @@ function wheels(b: Builder, front: number, rear: number, half: number) {
       const p = (t: number, x: number, r = 0.34) => [x, 0.34 + Math.cos(t) * r, z + Math.sin(t) * r] as const;
       const out = s * half;
       b.quad(p(u, out - s * 0.2), p(v, out - s * 0.2), p(v, out), p(u, out), "#1d2022").quad(p(v, out - s * 0.2), p(u, out - s * 0.2), p(u, out), p(v, out), "#1d2022");
-      if (s > 0) b.triangle([out, 0.34, z], p(v, out), p(u, out), "#6b7073");
-      else b.triangle([out, 0.34, z], p(u, out), p(v, out), "#6b7073");
+      const face = (x: number, r: number, colour: string) => (s > 0 ? b.triangle([x, 0.34, z], p(u, x, r), p(v, x, r), colour) : b.triangle([x, 0.34, z], p(v, x, r), p(u, x, r), colour));
+      face(out, 0.34, "#1d2022");
+      face(out + s * 0.01, 0.2, "#8d9396");
     }
   }
 }
@@ -101,7 +102,7 @@ export function Vehicles({ state, city, clock }: { state: PeopleState; city: Cit
     if (rides) {
       let n = 0;
       for (const ceo of state.city.ceos) {
-        const pose = getPersonPose(`ceo:${ceo.id}`);
+        const pose = poseOf(`ceo:${ceo.id}`);
         if (pose?.state !== "ride") continue;
         put(rides, n, pose.x, pose.z, pose.heading);
         rides.setColorAt(n, c.set(signature(ceo.name)));

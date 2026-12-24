@@ -65,6 +65,6 @@ export function vanAt(van: Van, time: Hours): (Position & { phase: "delivering" 
 /** People whose shift begins in the next hour or ended in the last one, as a share of everyone. */
 export function commuting(residents: readonly Resident[], hour: number): number {
   if (!residents.length) return 0;
-  const near = (a: number | null, b: number) => a !== null && Math.abs(((a - b + 36) % 24) - 12) < 1;
+  const near = (a: number | null, b: number) => a !== null && Math.abs(((a - b + 36) % 24) - 12) <= 0.5;
   return residents.filter((r) => near(r.shift_start, hour + 0.5) || near(r.shift_end, hour - 0.5)).length / residents.length;
 }

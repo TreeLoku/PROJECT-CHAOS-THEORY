@@ -14,4 +14,10 @@ export default ts.config(
     files: ["src/world/**"],
     rules: { "@typescript-eslint/no-non-null-assertion": "off" },
   },
+  {
+    // Frame loops move cameras, meshes and materials in place: React never renders these values.
+    files: ["src/world/**/*.tsx"],
+    ignores: ["src/world/ui/**"],
+    rules: { "react-hooks/immutability": "off" },
+  },
 );

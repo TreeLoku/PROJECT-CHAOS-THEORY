@@ -11,13 +11,15 @@ export interface Focus {
   x: number;
   z: number;
   distance: number;
+  /** Direction of view. */
+  heading: number;
 }
 
 export function Sky({ clock, focus }: { clock: WorldClock; focus: Focus }) {
   const { scene, gl } = useThree();
   const quality = useView((v) => v.quality);
-  const day = useMemo(newDaylight, []);
-  const material = useMemo(skyMaterial, []);
+  const day = useMemo(() => newDaylight(), []);
+  const material = useMemo(() => skyMaterial(), []);
   const dome = useMemo(() => new SphereGeometry(1, 32, 20), []);
   const sun = useRef<DirectionalLight>(null);
   const fill = useRef<HemisphereLight>(null);

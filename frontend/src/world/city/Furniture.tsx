@@ -171,7 +171,7 @@ function Pools({ of }: { of: readonly Copy[] }) {
   }, [material, geometry]);
   useFrame(() => {
     const on = night.lit.value[3] * night.dark.value;
-    // eslint-disable-next-line react-hooks/immutability -- a material is changed per frame on purpose
+     
     material.opacity = 0.5 * on;
     if (group.current) group.current.visible = on > 0.01;
   });

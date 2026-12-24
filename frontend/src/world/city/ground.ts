@@ -217,7 +217,7 @@ export function landHeight(plan: Plan, x: number, z: number): number {
   const inland = shore - z;
   const rise = Math.max(0, d - 14);
   const northward = Math.min(1, Math.max(0, (plan.bounds.north + 60 - z) / 420));
-  const hills = rise ** 1.12 * (0.02 + 0.2 * northward) * (1 + 0.42 * noise(x, z)) + 60 * northward * Math.max(0, noise(x * 0.6, z * 0.6)) * Math.min(1, rise / 180);
+  const hills = rise ** 1.12 * (0.02 + 0.075 * northward) * (1 + 0.42 * noise(x, z)) + 26 * northward * Math.max(0, noise(x * 0.6, z * 0.6)) * Math.min(1, rise / 180);
   return Math.min(hills - 0.1, inland * 0.09 - 0.4 + hills * Math.min(1, Math.max(0, inland / 140)));
 }
 

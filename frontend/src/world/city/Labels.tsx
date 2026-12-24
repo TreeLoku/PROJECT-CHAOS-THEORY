@@ -17,6 +17,9 @@ interface Label {
   to: number;
 }
 
+/** Centre and half sizes on the screen. */
+type Box = [x: number, y: number, w: number, h: number];
+
 const point = new Vector3();
 
 /** Names over the city: districts from far away, the headquarters of the twelve companies closer by. */
@@ -61,8 +64,19 @@ export function Labels({ state, city, layer }: { state: CityState; city: City; l
     };
   }, [labels, layer]);
 
-  useFrame(() => {
-    const taken: [number, number, number, number][] = [];
+  const panels = useRef({ checked: -1, boxes: [] as Box[] });
+  useFrame(({ clock }) => {
+    if (clock.elapsedTime - panels.current.checked > 0.5) {
+      const origin = layer.current?.getBoundingClientRect();
+      panels.current = {
+        checked: clock.elapsedTime,
+        boxes: [...document.querySelectorAll(".hud-panel")].map((panel) => {
+          const b = panel.getBoundingClientRect();
+          return [(b.left + b.right) / 2 - (origin?.left ?? 0), (b.top + b.bottom) / 2 - (origin?.top ?? 0) + 14, b.width / 2, b.height / 2];
+        }),
+      };
+    }
+    const taken: Box[] = [...panels.current.boxes];
     for (const label of labels) {
       const node = nodes.current.get(label.key);
       if (!node) continue;
@@ -71,7 +85,7 @@ export function Labels({ state, city, layer }: { state: CityState; city: City; l
       const [x, y] = [((point.x + 1) / 2) * size.width, ((1 - point.y) / 2) * size.height];
       let show = visible && height > label.from && height < label.to && point.z < 1 && x > 0 && y > 0 && x < size.width && y < size.height;
       if (show) {
-        // Names never cover each other; the first one wins.
+        // Names never cover each other or slip under a panel; the first one wins.
         const [w, h] = [label.text.length * 4.3 + 12, 14];
         if (taken.some(([a, b, c, d]) => Math.abs(a - x) < w + c && Math.abs(b - y) < h + d)) show = false;
         else taken.push([x, y, w, h]);

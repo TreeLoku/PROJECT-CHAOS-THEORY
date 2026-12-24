@@ -167,7 +167,7 @@ export function Rig({ city, focus }: { city: City; focus: Focus }) {
       camera.position.set(w.x, EYE, w.z);
       const level = Math.cos(w.pitch);
       s.look.set(w.x + sin * level, EYE + Math.sin(w.pitch), w.z + cos * level);
-      Object.assign(focus, { x: w.x + sin * 25, z: w.z + cos * 25, distance: 60 });
+      Object.assign(focus, { x: w.x + sin * 25, z: w.z + cos * 25, distance: 60, heading: w.turn });
     } else {
       s.to.turn += spin * dt * 1.4;
       const pace = s.to.distance * (fast ? 1.5 : 0.75) * dt;
@@ -183,7 +183,7 @@ export function Rig({ city, focus }: { city: City; focus: Focus }) {
       const flat = Math.cos(c.tilt) * c.distance;
       camera.position.set(c.x + Math.sin(c.turn) * flat, Math.max(1.5, Math.sin(c.tilt) * c.distance), c.z + Math.cos(c.turn) * flat);
       s.look.set(c.x, 1.5, c.z);
-      Object.assign(focus, { x: c.x, z: c.z, distance: c.distance });
+      Object.assign(focus, { x: c.x, z: c.z, distance: c.distance, heading: c.turn + Math.PI });
     }
     if (s.blend < 1) {
       s.blend = Math.min(1, s.blend + dt / 0.9);

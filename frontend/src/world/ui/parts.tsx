@@ -5,7 +5,7 @@ import type { City } from "../layout/map.ts";
 import { placeName } from "./facts.ts";
 import { goToPlace } from "./go.ts";
 
-export const PANEL = "pointer-events-auto border border-line bg-ground/90";
+export const PANEL = "hud-panel pointer-events-auto border border-line bg-ground/95";
 
 /** The CEO's colour, the same one as on their buildings. The name always stands beside it. */
 export function Swatch({ ceo }: { ceo: string }) {

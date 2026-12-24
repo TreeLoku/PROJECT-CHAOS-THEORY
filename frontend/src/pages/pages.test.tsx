@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../App.tsx";
+import { facts } from "../world/layout/fixture.ts";
 import { Lazy } from "../ui/lazy.tsx";
 import { togglePick } from "./Leaderboard.tsx";
 import { modeText } from "./AgentActivity.tsx";
@@ -11,6 +12,10 @@ import { brandRows } from "./Marketplace.tsx";
 import { author } from "./News.tsx";
 import { fraction } from "./Settings.tsx";
 
+// There is no graphics card in a test; everything around the picture is real.
+vi.mock("../world/Scene.tsx", () => ({ Scene: () => null }));
+
+const town = facts(60);
 const status = {
   id: 1, name: "Novara", status: "paused", current_tick: -1, day: 1, hour: 0, speed: 1, next_tick_at: null, step_requests: 0,
   last_error: null, worker_heartbeat: null, worker_alive: false, last_closed_day: null,
@@ -32,6 +37,15 @@ let sent: { method: string; path: string; body: unknown }[];
 beforeEach(() => {
   sent = [];
   answers = {
+    "/city": {
+      tick: -1, day: 1, hour: 0, population: 60, employed: 0, unemployed: 60, active_companies: 0, companies: [], brands: [], ceos: [], purchases: [], deliveries: [], effects: [],
+      regions: town.regions.map((r) => ({
+        ...r, name: r.key, city: r.key, description: "", population: 12, population_share: 0.2, income_index: 1, rent_index: 1, unemployment: 0, companies: 0, properties: 5, properties_leased: 0,
+      })),
+      properties: town.properties.map((p) => ({ ...p, name: `Building ${p.id}`, capacity: 5, daily_rent: "35.00", company_id: null, leased_day: null, last_company: null, vacated_day: null, staff: 0 })),
+      suppliers: town.suppliers.map((s) => ({ ...s, name: `Supplier ${s.id}`, resource: "Grain", sold_today: 0 })),
+    },
+    "/city/residents": town.residents.map((r) => ({ ...r, name: `Resident ${r.id}`, employer_id: null, workplace: null, shift_start: null, shift_end: null })),
     "/world/status": status,
     "/auth/session": { admin: false, admin_enabled: true },
     "/world/settings": { world, ai, log_level: "INFO", rate_limit_per_minute: 600, admin_rate_limit_per_minute: 60, admin_enabled: true },
@@ -65,6 +79,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
+
 
 function open(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
