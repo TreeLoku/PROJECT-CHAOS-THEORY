@@ -143,7 +143,8 @@ def claude(world_id, monkeypatch):
     fake = FakeClaude()
     for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("ANTHROPIC_BASE_URL", fake.url)
+    monkeypatch.setenv("CHAOS_ANTHROPIC_BASE_URL", fake.url)
+    monkeypatch.setenv("CHAOS_AI_RETRY_SECONDS", "0")
     monkeypatch.setenv("CHAOS_AI_PROVIDER", "anthropic")
     monkeypatch.setenv("CHAOS_ANTHROPIC_API_KEY", KEY)
     monkeypatch.setenv("CHAOS_AI_DAILY_TOKEN_BUDGET", "100000000")

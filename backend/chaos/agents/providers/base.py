@@ -20,6 +20,10 @@ class Reply:
     output_tokens: int = 0
     cost_usd: Decimal = Decimal(0)
     latency_ms: int = 0
+    sent: bool = True  # False when no request left this computer
+    cache_read_tokens: int = 0  # part of input_tokens
+    cache_write_tokens: int = 0  # part of input_tokens
+    usage_estimated: bool = False  # no usage was reported; tokens and cost are an assumed worst case
 
 
 class CeoProvider(Protocol):
