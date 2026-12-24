@@ -105,6 +105,13 @@ describe("Walls", () => {
     expect(walls.free(street, -ox, 0, -oz, 5)).toBeLessThan(1.6);
   });
 
+  it("looks past a lamp when somebody stands still", () => {
+    const out = lot.heading;
+    const lamp = new Walls([], [[street.x + ox * 2, street.z + oz * 2]]);
+    expect(lamp.dodge(street, out, 0, 4, 0)).toBe(0);
+    expect(lamp.dodge(street, out, 0, 4, 0, 0, true)).not.toBe(0);
+  });
+
   it("turns the camera away from a wall, to a place with a free view", () => {
     const turn = walls.dodge(street, lot.heading + Math.PI, 0, 4, 0);
     expect(turn).not.toBe(0);
