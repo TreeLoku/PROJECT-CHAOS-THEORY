@@ -189,10 +189,10 @@ def session_state(request: Request) -> SessionOut:
 @router.post("/auth/login", tags=["auth"])
 def login(body: LoginIn, request: Request, response: Response) -> SessionOut:
     if not security.admin_enabled():
-        raise HTTPException(403, "Administration is disabled. Set CHAOS_ADMIN_TOKEN and restart the API.")
+        raise HTTPException(403, security.DISABLED)
     if not security.origin_allowed(request):
         raise HTTPException(403, "This origin is not allowed.")
-    if not security.token_matches(body.token):
+    if not security.token_matches(body.token.strip().encode("utf-8", "replace")):
         raise HTTPException(401, "That token is not correct.")
     forwarded = get_settings().trust_proxy_headers and request.headers.get("x-forwarded-proto")
     response.set_cookie(
@@ -203,5 +203,7 @@ def login(body: LoginIn, request: Request, response: Response) -> SessionOut:
 
 
 @router.post("/auth/logout", tags=["auth"], status_code=204)
-def logout(response: Response) -> None:
+def logout(request: Request, response: Response) -> None:
+    if security.origin_allowed(request):
+        security.revoke_session(request.cookies.get(security.COOKIE, ""))
     response.delete_cookie(security.COOKIE, path="/api", httponly=True, samesite="strict")

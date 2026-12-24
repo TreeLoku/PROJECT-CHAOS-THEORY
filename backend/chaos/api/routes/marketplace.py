@@ -1,13 +1,11 @@
 """Products on sale and the movements of money behind them."""
 
-from typing import Annotated
-
-from fastapi import APIRouter, Query
+from fastapi import APIRouter
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from ...models import Company, Entity, Inventory, Market, Product, Transaction, World
-from ..deps import Before, Db, Id, Limit, LiveWorld, company_of
+from ..deps import Before, Db, Id, Keyword, Limit, LiveWorld, company_of
 from ..schemas import CompanyRef, MarketRef, ProductOut, TransactionOut, TransactionPage
 
 router = APIRouter()
@@ -46,7 +44,7 @@ def list_products(
 
 @router.get("/marketplace", tags=["marketplace"])
 def get_marketplace(
-    session: Db, world: LiveWorld, market: Annotated[str | None, Query(max_length=120)] = None
+    session: Db, world: LiveWorld, market: Keyword = None
 ) -> list[ProductOut]:
     """Every product on sale, best sellers first. Products in the same market compete with each other."""
     return list_products(session, world, market=market)
@@ -55,7 +53,7 @@ def get_marketplace(
 @router.get("/transactions", tags=["marketplace"])
 def get_transactions(
     session: Db, world: LiveWorld, limit: Limit = 50, before: Before = None,
-    kind: Annotated[str | None, Query(max_length=120)] = None, company_id: Id | None = None,
+    kind: Keyword = None, company_id: Id | None = None,
 ) -> TransactionPage:
     payer, payee = aliased(Entity), aliased(Entity)
     query = (

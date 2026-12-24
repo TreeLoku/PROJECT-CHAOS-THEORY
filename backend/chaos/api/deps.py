@@ -3,7 +3,7 @@
 from collections.abc import Iterable, Iterator
 from typing import Annotated, Any
 
-from fastapi import Depends, HTTPException, Query
+from fastapi import Depends, HTTPException, Path, Query
 from sqlalchemy import RowMapping, func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
@@ -50,6 +50,8 @@ Limit = Annotated[int, Query(ge=1, le=200)]
 Before = Annotated[int | None, Query(ge=1, le=2**62, description="Return items older than this id")]
 Days = Annotated[int, Query(ge=1, le=5000, description="How many days back from the last closed day")]
 Id = Annotated[int, Query(ge=1, le=2**62)]
+PathId = Annotated[int, Path(ge=1, le=2**62)]
+Keyword = Annotated[str | None, Query(max_length=120, pattern=r"^[^\x00]*$", description="An exact key")]
 
 
 def last_closed_day(session: Session, world_id: int) -> int | None:
