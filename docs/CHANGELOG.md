@@ -8,6 +8,9 @@
   companies stay invented.
 * The dashboard says on every page that Novara is a simulation.
 
+**Fixed**
+* Economy products could lose a unit to rounding although the materials were bought.
+
 ## 0.1.0: the first world
 
 **Added**
@@ -27,4 +30,3 @@
 * A supplier discount could be had for a promise that was never kept.
 * Failures while collecting decisions were retried for ever and left no trace.
 * Milestones never reached the news or the CEOs' memories.
-* Economy products could lose a unit to rounding although the materials were bought.
