@@ -20,7 +20,7 @@ class Editor:
     def complete(self, system, user, schema, **_):
         articles = json.loads(user.split("\n")[1])
         for a in articles:
-            a["body"] = "On the first day, " + a["body"][0].lower() + a["body"][1:]
+            a["body"] = "Meanwhile, " + a["body"][0].lower() + a["body"][1:]
         articles[-1]["body"] += " Sales rose 47%."
         return Reply("anthropic", "test", {"articles": articles}, cost_usd=Decimal("0.01"))
 
