@@ -40,7 +40,7 @@ Sentence = Annotated[str, _clean(300), Field(max_length=300)]
 Paragraph = Annotated[str, _clean(600), Field(max_length=600)]
 Key = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{1,40}$")]
 Id = Annotated[int, Field(ge=1, le=2**63 - 1)]
-Ncr = Annotated[Decimal, Field(gt=0, le=Decimal("100000000")), AfterValidator(_finite)]
+Euro = Annotated[Decimal, Field(gt=0, le=Decimal("100000000")), AfterValidator(_finite)]
 Tier = Literal["economy", "standard", "premium"]
 Role = Literal["production", "sales", "research", "operations"]
 
@@ -76,14 +76,14 @@ class CreateProduct(Strict):
     description: Sentence
     market: Key
     tier: Tier = "standard"
-    target_price: Ncr
+    target_price: Euro
     units_per_day: Annotated[int, Field(ge=0, le=100_000)]
 
 
 class SetPrice(Strict):
     type: Literal["set_price"]
     product_id: Id
-    price: Ncr
+    price: Euro
 
 
 class SetProduction(Strict):
@@ -106,14 +106,14 @@ class InvestResearch(Strict):
 
     type: Literal["invest_research"]
     product_id: Id
-    amount: Ncr
+    amount: Euro
 
 
 class LaunchMarketing(Strict):
     """Spend on awareness of the company. Returns diminish and awareness fades daily."""
 
     type: Literal["launch_marketing"]
-    amount: Ncr
+    amount: Euro
     message: Sentence = ""
 
 
@@ -123,7 +123,7 @@ class Hire(Strict):
     type: Literal["hire"]
     role: Role
     count: Annotated[int, Field(ge=1, le=25)]
-    daily_salary: Ncr
+    daily_salary: Euro
 
 
 class Dismiss(Strict):
@@ -143,7 +143,7 @@ class BuyMaterials(Strict):
     type: Literal["buy_materials"]
     resource: Key
     quantity: Annotated[int, Field(ge=1, le=1_000_000)]
-    max_unit_price: Ncr
+    max_unit_price: Euro
 
 
 class NegotiateSupplier(Strict):
@@ -158,7 +158,7 @@ class NegotiateSupplier(Strict):
 
 class TakeLoan(Strict):
     type: Literal["take_loan"]
-    amount: Ncr
+    amount: Euro
     term_days: Annotated[int, Field(ge=7, le=180)]
 
 
@@ -167,7 +167,7 @@ class RepayLoan(Strict):
 
     type: Literal["repay_loan"]
     loan_id: Id
-    amount: Ncr
+    amount: Euro
 
 
 class LeaseProperty(Strict):
@@ -200,7 +200,7 @@ class OpenMarket(Strict):
 
 class PayDividend(Strict):
     type: Literal["pay_dividend"]
-    amount: Ncr
+    amount: Euro
 
 
 class ProposePartnership(Strict):
@@ -215,7 +215,7 @@ class ProposeInvestment(Strict):
 
     type: Literal["propose_investment"]
     company_id: Id
-    amount: Ncr
+    amount: Euro
     message: Sentence = ""
 
 
@@ -224,7 +224,7 @@ class ProposeAcquisition(Strict):
 
     type: Literal["propose_acquisition"]
     company_id: Id
-    amount: Ncr
+    amount: Euro
     message: Sentence = ""
 
 

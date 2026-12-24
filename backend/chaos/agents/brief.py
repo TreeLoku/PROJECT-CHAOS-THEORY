@@ -2,11 +2,18 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Any
 
 TENDENCIES = (
     "price_aggression", "marketing_intensity", "quality_focus", "expansion_appetite", "debt_appetite", "deal_appetite",
 )
+
+
+def euros(value: Decimal | float, decimals: int = 0) -> str:
+    """An amount as people read it: €1,234 or -€1,234.56."""
+    text = f"{abs(value):,.{decimals}f}"
+    return ("-€" if value < 0 and text.strip("0.,") else "€") + text
 
 
 @dataclass(frozen=True, slots=True)

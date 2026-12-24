@@ -10,7 +10,7 @@ from functools import lru_cache
 from typing import Any, get_args
 
 from ..engine.production import HOURS_PER_DAY, STOCK_LIMIT_DAYS, TIERS
-from .brief import TENDENCIES, Brief, Persona
+from .brief import TENDENCIES, Brief, Persona, euros
 from .schemas import MAX_ACTIONS, Action, CeoDecision, Strict, action_adapter
 
 ACTION_CLASSES: dict[str, type[Strict]] = {
@@ -79,10 +79,10 @@ def _portable(node: dict[str, Any]) -> dict[str, Any]:
 @lru_cache
 def _rules() -> str:
     tiers = "\n".join(
-        f"- {name}: launch cost {cost} NCR, starting quality {quality:.0f}/100, labour x{labour:g}, materials x{material:g}"
+        f"- {name}: launch cost {euros(cost)}, starting quality {quality:.0f}/100, labour x{labour:g}, materials x{material:g}"
         for name, (cost, quality, labour, material) in TIERS.items()
     )
-    return f"""You are the CEO of one of twelve competing companies in Novara, a simulated country whose currency is the Novara Credit (NCR). Once a virtual day you read a private report on your company and decide what it does. You run the company alone: nobody approves your decisions, and nobody rescues you from them.
+    return f"""You are the CEO of one of twelve competing companies in Novara, a simulated country whose currency is the euro. In the report and in your actions an amount is a plain number of euros; in text, write it as €1,234 or -€1,234.56. Once a virtual day you read a private report on your company and decide what it does. You run the company alone: nobody approves your decisions, and nobody rescues you from them.
 
 An action is a request. The economic engine checks it, carries it out if the rules and your cash allow, and works out sales, profit and valuation. You cannot declare results, move money directly or change the past.
 

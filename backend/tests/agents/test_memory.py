@@ -111,7 +111,7 @@ def test_decision_is_scored_only_when_its_window_is_complete(lab):
         lab.finance(lab.companies[0], day, -50 if day <= 3 else 200)
         lab.close(day)
         assert (d.outcome_score is None) == (day < 3 + memory.SCORE_WINDOW)
-    assert d.outcome_score > 0.6 and "-50 NCR to 200 NCR" in d.outcome_summary
+    assert d.outcome_score > 0.6 and "-€50 to €200" in d.outcome_summary
     assert lab.agents[0].learned["marketing_intensity"] > before["marketing_intensity"]
     success = lab.memories(0, "success")
     assert len(success) == 1 and success[0].decision_id == d.id and "action:launch_marketing" in success[0].tags
@@ -144,7 +144,7 @@ def test_rival_activity_reaches_only_ceos_in_that_market(lab):
     ctx.event("product_launch", "company", "Bun arrives", company=lab.companies[1], market_id=theirs.market_id)
     lab.close(2)
     seen = lab.memories(0, "competitor")
-    assert len(seen) == 2 and any("12.00 NCR" in m.content for m in seen) and any(m.event_id for m in seen)
+    assert len(seen) == 2 and any("€12.00" in m.content for m in seen) and any(m.event_id for m in seen)
     assert all(f"company:{lab.companies[1].id}" in m.tags for m in seen)
     assert all(m.content.count('"') % 2 == 0 for m in seen)
     assert lab.memories(2) == []
@@ -158,7 +158,7 @@ def test_deals_are_remembered_by_both_sides_once(lab):
     lab.close(2)
     mine, other = lab.memories(0), lab.memories(1)
     assert [m.kind for m in mine] == [m.kind for m in other] == ["relationship"]
-    assert mine[0].event_id and "accepted my investment offer of 500 NCR" in mine[0].content
+    assert mine[0].event_id and "accepted my investment offer of €500" in mine[0].content
     assert '"Join me"' in other[0].content
     assert lab.memories(2) == []
 
