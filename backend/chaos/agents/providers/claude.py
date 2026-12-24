@@ -9,6 +9,7 @@ from decimal import Decimal
 from typing import Any
 
 import anthropic
+import httpx2
 from pydantic_core import PydanticUndefined
 
 from ...config import Settings
@@ -49,29 +50,30 @@ class ClaudeJson:
         try:
             constrained = model not in self._without_format
             try:
-                message = self._send(system, user, schema if constrained else None, model, effort, max_tokens)
+                message = self._send(system, user, schema, constrained, model, effort, max_tokens)
             except anthropic.BadRequestError as error:
                 if not (constrained and re.search(r"schema|output_config|grammar", str(error), re.IGNORECASE)):
                     raise
                 # The schema itself was refused. The answer is validated here anyway, so ask without it.
                 self._without_format.add(model)
-                message = self._send(system, user, None, model, effort, max_tokens)
+                message = self._send(system, user, schema, False, model, effort, max_tokens)
         except (anthropic.AuthenticationError, anthropic.PermissionDeniedError, anthropic.NotFoundError) as error:
             return self._failure(model, started, "not authorised or unknown model", error)
         except anthropic.RateLimitError as error:
             return self._failure(model, started, "rate limited", error)
         except anthropic.APITimeoutError as error:
-            return self._failure(model, started, "timed out", error)
+            return self._failure(model, started, "timed out", error, self._abandoned(error, system, user, schema, max_tokens))
         except anthropic.APIStatusError as error:
             return self._failure(model, started, f"API error {error.status_code}", error)
         except anthropic.APIConnectionError as error:
-            return self._failure(model, started, "no connection", error)
+            return self._failure(model, started, "no connection", error, self._abandoned(error, system, user, schema, max_tokens))
         except Exception as error:  # missing credentials raise plain errors, and a CEO must never stop the world
             return self._failure(model, started, "call failed", error)
         return self._read(message, model, started)
 
     def _send(
-        self, system: Sequence[str], user: str, schema: dict[str, Any] | None, model: str, effort: str, max_tokens: int
+        self, system: Sequence[str], user: str, schema: dict[str, Any], constrained: bool, model: str, effort: str,
+        max_tokens: int,
     ) -> Any:
         with self._lock:
             if self._client is None:
@@ -79,8 +81,10 @@ class ClaudeJson:
                     api_key=self._key, timeout=self._timeout, max_retries=TRANSPORT_RETRIES
                 )
         output_config: dict[str, Any] = {} if model in NO_EFFORT_MODELS else {"effort": effort}
-        if schema is not None:
+        if constrained:
             output_config["format"] = {"type": "json_schema", "schema": schema}
+        else:
+            user += "\n\nThe schema your JSON object must follow:\n" + json.dumps(schema, separators=(",", ":"))
         request: dict[str, Any] = {
             "model": model,
             "max_tokens": max_tokens,
@@ -110,9 +114,21 @@ class ClaudeJson:
             input_tokens=tokens_in, output_tokens=tokens_out, cost_usd=cost, latency_ms=_since(started),
         )
 
-    def _failure(self, model: str, started: float, reason: str, error: Exception) -> Reply:
+    def _abandoned(self, error: Exception, system: Sequence[str], user: str, schema: dict[str, Any], max_tokens: int) -> tuple[int, int]:
+        """Tokens to assume for a call whose answer never arrived. It may still be billed, so the worst case counts, once
+        per attempt. A connection that was never made cost nothing."""
+        if isinstance(error.__cause__, httpx2.ConnectError | httpx2.ConnectTimeout):
+            return 0, 0
+        characters = sum(map(len, system)) + len(user) + len(json.dumps(schema))
+        attempts = 1 + TRANSPORT_RETRIES
+        return attempts * (characters // 2), attempts * max_tokens
+
+    def _failure(self, model: str, started: float, reason: str, error: Exception, assumed: tuple[int, int] = (0, 0)) -> Reply:
         # The SDK has already retried what a retry can fix.
+        tokens_in, tokens_out = assumed
         return Reply(
+            input_tokens=tokens_in, output_tokens=tokens_out,
+            cost_usd=call_cost(model, input_tokens=0, cache_write=tokens_in, output_tokens=tokens_out),
             provider=self.name, model=model, data=None, error=self._scrub(f"{reason}: {error}"), retryable=False,
             latency_ms=_since(started),
         )
