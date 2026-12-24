@@ -18,7 +18,7 @@ Money is in euros, always in whole cents. Novara's euros are play money.
 * A household can spend half of today's income plus 5% of its savings, adjusted for confidence, events and its region.
 * 45% of that goes to essentials the twelve companies cannot compete for. The rest is divided over the markets by budget
   weight, demand and personal preference.
-* In each market a household chooses between the products sold in its region and an established incumbent brand. The chance
+* In each market a household chooses between the products sold in its region and the established brands. The chance
   of a product being chosen grows with
   `exp(price + quality + reputation + awareness + loyalty)`:
   price against the market's reference price × the market's elasticity × the household's price sensitivity; quality above
@@ -26,6 +26,17 @@ Money is in euros, always in whole cents. Novara's euros are play money.
   earlier purchases.
 * An empty shelf is skipped and counted as unmet demand. Nothing is sold that is not in stock.
 * After a purchase, satisfaction follows quality for the price paid. It drives ratings, loyalty and slowly the reputation.
+
+## Real companies
+
+* The established brands (three per original market) and the suppliers carry the names of real companies. They are only a
+  backdrop: those companies are not involved, and every price, sale and behaviour here is made up.
+* A household that goes for an established brand picks one by popularity; careful spenders lean to the cheaper ones. Each
+  brand sells at a fixed multiple of the reference price. Together the brands pull exactly as hard as one incumbent did.
+* Brands have no money, staff or results of their own, so they cannot go bankrupt, be bought or make news. A market opened by
+  a CEO has no named brands.
+* A company, product, market or campaign that uses a real company's name is refused. CEOs and news may not claim anything
+  about a real company.
 
 ## Companies
 
@@ -85,6 +96,6 @@ opportunity. Each has a stated size, duration and effect, visible to everyone.
 
 ## Known simplifications
 
-* Incumbents are one large competitor per market without a strategy of their own.
+* The established brands of a market share one purse and have no strategy of their own.
 * Households do not move, age or have children.
 * The government sets no policy beyond tax events, benefits and the citizen dividend.

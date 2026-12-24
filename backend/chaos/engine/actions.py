@@ -14,6 +14,7 @@ from typing import Any
 from sqlalchemy import select
 
 from ..agents import schemas as a
+from ..agents.realnames import names_one
 from ..ledger.service import InsufficientFunds
 from ..models import (
     AgentDecision,
@@ -173,13 +174,11 @@ def _check_price(ctx: Context, market: Market, price: Decimal) -> None:
         raise Refused(f"a price of {price} is implausible in this market (reference €{reference:,.2f})")
 
 
-def _own_words(ctx: Context, *texts: str) -> None:
-    """Companies trade under their own name, not under that of an established brand or a supplier."""
-    known = [b.name for brands in ctx.brands.values() for b in brands] + [s.name for s in ctx.suppliers]
-    for text in texts:
-        for name in known:
-            if re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.IGNORECASE):
-                raise Refused(f"{name} is the name of an existing company; use your own words")
+def _own_words(ctx: Context, name: str, *prose: str) -> None:
+    """Companies trade under their own name and say nothing about real companies."""
+    for real in sorted(ctx.real_names):
+        if re.search(rf"(?<!\w){re.escape(real)}(?!\w)", name, re.IGNORECASE) or any(names_one(text, [real]) for text in prose):
+            raise Refused(f"{real} is the name of an existing company; use your own words")
 
 
 # Handlers
@@ -316,7 +315,7 @@ def invest_research(ctx: Context, company: Company, act: a.InvestResearch) -> st
 
 def launch_marketing(ctx: Context, company: Company, act: a.LaunchMarketing) -> str:
     _established(company)
-    _own_words(ctx, act.message)
+    _own_words(ctx, "", act.message)
     _spend(ctx, company, act.amount, "marketing", "marketing", f"Campaign by {company.name}")
     reach = 1 - math.exp(-float(act.amount) / 1800)
     partners = [p for p in ctx.partnerships if p.kind == "co_marketing" and company.id in (p.company_a_id, p.company_b_id)]
