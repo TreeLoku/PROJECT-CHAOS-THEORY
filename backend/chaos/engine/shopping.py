@@ -64,7 +64,7 @@ def process_purchases(ctx: Context) -> None:
         if p.company_id in live:
             for region_id in ctx.company_regions[p.company_id]:
                 shelves[p.market_id, region_id].append(p)
-    remaining = {p.id: ctx.stock(p.company_id, product_id=p.id).quantity for p in ctx.products.values()}
+    remaining: dict[int, int] = {p.id: ctx.stock(p.company_id, product_id=p.id).quantity for p in ctx.products.values()}
     baskets: dict[int, list[tuple[Customer, int, Decimal]]] = defaultdict(list)
     incumbent: list[tuple[Customer, Decimal]] = []
     incumbent_by_market: dict[int, Decimal] = defaultdict(lambda: ZERO)
@@ -100,7 +100,7 @@ def process_purchases(ctx: Context) -> None:
             quantity = min(quantity, int(left / price))
             if quantity <= 0:
                 continue
-            cost = money(price * quantity)
+            cost: Decimal = money(price * quantity)
             left -= cost
             if choice is None:
                 spent_with_incumbents += cost
@@ -115,8 +115,8 @@ def process_purchases(ctx: Context) -> None:
     for product_id, basket in sorted(baskets.items()):
         _record_sales(ctx, ctx.products[product_id], live[ctx.products[product_id].company_id], basket)
     if incumbent:
-        total = sum((a for _, a in incumbent), ZERO)
-        lines = [Line(ctx.general, "cash", total), Line(ctx.general, "revenue", -total)]
+        turnover = sum((a for _, a in incumbent), ZERO)
+        lines = [Line(ctx.general, "cash", turnover), Line(ctx.general, "revenue", -turnover)]
         for customer, amount in incumbent:
             lines += [Line(customer.entity_id, "consumption", amount), Line(customer.entity_id, "cash", -amount)]
         ctx.ledger.post(

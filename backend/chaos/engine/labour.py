@@ -122,7 +122,7 @@ def run_incumbent_labour_market(ctx: Context) -> None:
     workforce = ctx.workforce
     rate = len(idle) / workforce
     if idle and cash > payroll * 5:
-        openings = min(len(idle), round(workforce * 0.012 * min(1.5, rate / 0.06) ** 2))
+        openings = min(len(idle), round(workforce * 0.010 * min(1.5, rate / 0.075) ** 2))
         for person in rng.sample(idle, openings):
             person.status, person.employer, person.role = "employed", "general", "staff"
             person.salary, person.hired_day = money(person.salary_expectation * Decimal("1.05")), ctx.day
