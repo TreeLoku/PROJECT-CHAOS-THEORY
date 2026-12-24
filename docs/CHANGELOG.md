@@ -4,7 +4,7 @@
 
 **Added**
 * CEOs have a day: every decision that needs a talk or a trip becomes a visit with a place, a time and a recorded outcome.
-* A new decision, `visit_business`: look around at a rival, or get to know its CEO.
+* A new decision, `visit_business`: look around at a rival, or get to know its CEO. Each CEO does so in their own way, remembers it and uses what they saw.
 
 **Changed**
 * Supplier contracts and offers to other companies take effect at the end of the meeting, no longer at 06.

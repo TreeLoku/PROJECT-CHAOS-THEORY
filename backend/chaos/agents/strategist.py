@@ -11,7 +11,9 @@ Estimates here are the CEO's guesswork; only the engine decides what really happ
 
 import hashlib
 import math
+import re
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from ..rng import rng_for
@@ -24,6 +26,7 @@ TIER_PRICE = {"economy": 0.80, "standard": 1.0, "premium": 1.32}
 TIER_LABOUR = {"economy": 0.80, "standard": 1.0, "premium": 1.30}
 TIER_MATERIAL = {"economy": 0.80, "standard": 1.0, "premium": 1.35}
 SHIFT = 8  # hours
+VISIT_MEMORY = 6  # days that what a CEO saw or heard on a visit still counts
 HOUSEHOLD_SPENDING = 28_000.0  # rough daily spending in all categories, used until real sales are published
 
 
@@ -42,6 +45,16 @@ def payable(value: float) -> str:
 def stable(text: str, modulo: int) -> int:
     """A number that depends only on the text, to spread CEOs over the calendar."""
     return int.from_bytes(hashlib.sha256(text.encode()).digest()[:4], "big") % modulo
+
+
+@dataclass(frozen=True, slots=True)
+class Sighting:
+    """What this CEO saw of a rival's product on a visit to the shop."""
+
+    price: float
+    quality: float
+    stock: int
+    sold: int
 
 
 class Strategist:
@@ -99,14 +112,24 @@ class Strategist:
                     return action
         return None
 
-    def every(self, days: int, purpose: str) -> bool:
-        return self.day % days == stable(self.who.name + purpose, days)
+    def every(self, days: int, purpose: str, ahead: int = 0) -> bool:
+        """Once every so many days. `ahead` answers for a day that is still to come."""
+        return (self.day + ahead) % days == stable(self.who.name + purpose, days)
 
     def tendency(self, name: str) -> float:
         return self.who.tendency(name)
 
     def rivals_in(self, market: str) -> list[Mapping[str, Any]]:
         return [p for p in self.public.get("competitor_products", []) if p["market"] == market]
+
+    def seen(self, rival_id: int, market: str, tier: str) -> Sighting | None:
+        """The engine's own words about this product after the latest visit to that shop, if there was one this week."""
+        visit = self.recent("visit_business", VISIT_MEMORY, company_id=rival_id, purpose="observe")
+        if visit is None or visit.status != "executed":
+            return None
+        label = re.escape(f"{tier} {self.markets[market]['name'].lower()}")
+        found = re.search(rf"{label}: €([\d.]+), quality (\d+), (\d+) in stock, (\d+) sold today", visit.detail)
+        return Sighting(float(found[1]), float(found[2]), int(found[3]), int(found[4])) if found else None
 
     @property
     def healthy(self) -> bool:
@@ -296,13 +319,13 @@ class Strategist:
             cover = stock / max(self.expected_sales(p), 0.3)
             fair = self.fair_price(m, tier)
             target, why = price, ""
-            cheapest = min((num(x["price"]) for x in self.rivals_in(p["market"]) if x["tier"] == tier), default=None)
+            cheapest, match, reason = self._price_to_beat(p)
             if price < floor:
                 target, why = floor, f"{p['name']} sells below what it costs to make."
             elif unmet > 0.2 * (sold + 1) and price < 1.45 * fair:
                 target, why = price * (1.02 + 0.05 * (1 - aggression)), f"{p['name']} sells out, so it can carry a higher price."
             elif s.undercut and cheapest and 0.75 * price < cheapest < price:
-                target, why = cheapest * 0.98, f"A rival sells {m['name'].lower()} for {euros(cheapest, 2)}. We go lower."
+                target, why = min(price, match), reason
             elif (cover > 3 and stock > 3) or (m.get("perishable") and made >= 4 and sold < 0.55 * made):
                 target, why = price * (0.97 - 0.05 * aggression), f"{p['name']} is not moving fast enough at {euros(price, 2)}."
             elif price > 1.5 * fair or price < 0.72 * fair:
@@ -310,6 +333,21 @@ class Strategist:
             target = max(target, floor)
             if why and abs(target / price - 1) >= 0.01:
                 self.add(50 + 20 * abs(target / price - 1), "set_price", why, "pricing", product_id=p["id"], price=payable(target))
+
+    def _price_to_beat(self, p: Mapping[str, Any]) -> tuple[float | None, float, str]:
+        """The lowest rival price for the same thing, our answer to it, and why. A visit to the shop can change the answer."""
+        offers = []
+        for x in self.rivals_in(p["market"]):
+            sight = self.seen(x["company_id"], p["market"], p["tier"]) if x["tier"] == p["tier"] else None
+            if x["tier"] == p["tier"] and not (sight and not sight.stock):  # an empty shelf takes no customers away
+                offers.append((num(x["price"]), x["company_name"], sight))
+        if not offers:
+            return None, 0.0, ""
+        cheapest, _, sight = min(offers, key=lambda o: o[:2])
+        label = self.markets[p["market"]]["name"].lower()
+        if sight and num(p["quality"]) >= sight.quality + 10:
+            return cheapest, cheapest * 1.04, f"I saw the {label} a rival sells for {euros(cheapest, 2)}. Ours is better, so we stay just above it."
+        return cheapest, cheapest * 0.98, f"A rival sells {label} for {euros(cheapest, 2)}. We go lower."
 
     def _plan_production(self) -> None:
         for p in self.products:
@@ -427,9 +465,14 @@ class Strategist:
             return
         product = max(options, key=lambda p: (num(p.get("revenue_last_7_days")) + 50) * (100 - num(p["quality"])))
         budget = max(0.3 * intensity * max(self._gross_profit(), 0) * 3, 0.035 * intensity * max(self.wallet, 0))
+        why = f"{product['name']} can be better than {num(product['quality']):.0f} out of 100."
+        best = max((s.quality for x in self.rivals_in(product["market"])
+                    if (s := self.seen(x["company_id"], x["market"], x["tier"])) and x["tier"] == product["tier"]), default=0.0)
+        if best >= num(product["quality"]) + 5:
+            budget *= 1.25
+            why = f"I saw a rival's shop: quality {best:.0f} there against {num(product['quality']):.0f} for {product['name']}."
         if budget >= 40 and self.spend(budget):
-            self.add(38 + 10 * self.style.research, "invest_research", f"{product['name']} can be better than {num(product['quality']):.0f} out of 100.",
-                     "growth", product_id=product["id"], amount=payable(budget))
+            self.add(38 + 10 * self.style.research, "invest_research", why, "growth", product_id=product["id"], amount=payable(budget))
 
     def _plan_expansion(self) -> None:
         here = set(self.company.get("regions", []))
@@ -605,17 +648,66 @@ class Strategist:
                     self.add(44, "propose_investment", f"{best['name']} has a good name and room to grow. We want a share of it.", "deal",
                              company_id=best["id"], amount=payable(amount), message="We believe in what you are building.")
                     return
-        cadence = 4 if s.partner > 0.7 else 13
-        if s.partner > 0.15 and self.every(cadence, "ally") and len(self.brief.report.get("partnerships", [])) < 1 + round(3 * s.partner):
+        if s.partner > 0.15 and self.every(self.courting_days, "ally") and self._room_for_partners():
             allies = {p["company_name"] for p in self.brief.report.get("partnerships", [])}
             options = [c for c in live if c["name"] not in allies | rebuffed and c["status"] == "active"]
             if options:
-                ally = max(options, key=lambda c: (num(c.get("trust"), 50) - 20 * bool(mine & set(c["markets"])) + self.rng.uniform(0, 12), c["name"]))
+                ally = max(options, key=self._appeal)
                 inputs = {k for m in mine if m in self.markets for k in self.markets[m]["recipe"]}
                 theirs = {k for m in ally["markets"] if m in self.markets for k in self.markets[m]["recipe"]}
                 kind = "joint_procurement" if inputs & theirs else "co_marketing"
                 self.add(34 + 12 * s.partner, "propose_partnership", f"{ally['name']} and we can help each other without getting in each other's way.",
                          "deal", company_id=ally["id"], kind=kind, message="We would like to work together.")
+
+    @property
+    def courting_days(self) -> int:
+        """Days between two proposals to work together."""
+        return 4 if self.style.partner > 0.7 else 13
+
+    def _room_for_partners(self) -> bool:
+        return len(self.brief.report.get("partnerships", [])) < 1 + round(3 * self.style.partner)
+
+    def _appeal(self, c: Mapping[str, Any]) -> tuple[float, str]:
+        """As a partner: trusted, no direct rival, and better still someone I just spoke to."""
+        mine = {p["market"] for p in self.products}
+        met = self.recent("visit_business", VISIT_MEMORY, company_id=c["id"], purpose="network")
+        known = 15 if met and met.status == "executed" else 0
+        return num(c.get("trust"), 50) - 20 * bool(mine & set(c["markets"])) + known + self.rng.uniform(0, 12), c["name"]
+
+    # --- out of the office -----------------------------------------------------------------------------------
+
+    def _plan_visits(self) -> None:
+        """Look at a rival before touching prices, and get to know a company before proposing anything to it."""
+        if not self.products:
+            return
+        live = {c["id"]: c for c in self.rivals if c["status"] in ("active", "distressed") and c.get("markets")}
+        self._plan_scouting(live)
+        if self.style.partner >= 0.3 and self.healthy and self.every(self.courting_days, "ally", ahead=2):
+            partners = {p["company_name"] for p in self.brief.report.get("partnerships", [])}
+            # With room for a partner, court a new one. Otherwise keep the existing ones warm.
+            options = [c for c in live.values() if (c["name"] in partners) != self._room_for_partners()
+                       and not self.recent("visit_business", VISIT_MEMORY, company_id=c["id"], purpose="network")]
+            if options:
+                host = max(options, key=self._appeal)
+                self.add(22, "visit_business", f"I want to know the people at {host['name']} before we talk business.", "networking",
+                         company_id=host["id"], purpose="network")
+
+    def _plan_scouting(self, live: Mapping[int, Mapping[str, Any]]) -> None:
+        unseen = [
+            (x, p) for p in self.products for x in self.rivals_in(p["market"])
+            if x["company_id"] in live and not self.recent("visit_business", VISIT_MEMORY, company_id=x["company_id"], purpose="observe")
+        ]
+        threats = [(x, p) for x, p in unseen if x["tier"] == p["tier"] and num(x["price"]) < num(p["price"])]
+        alarmed = threats and self.style.scout >= 0.7 and not self.recent("visit_business", 2, purpose="observe")
+        if not unseen or not (alarmed or self.every(round(4 + 16 * (1 - self.style.scout)), "scout")):
+            return
+        if threats:
+            x, p = min(threats, key=lambda t: (num(t[0]["price"]) / num(t[1]["price"]), t[0]["company_name"], t[0]["name"]))
+            why = f"{x['company_name']} is cheaper than {p['name']}. I want to see what they really offer."
+        else:
+            x, p = max(unseen, key=lambda t: (num(t[0].get("rating")), t[0]["company_name"], t[0]["name"]))
+            why = f"{x['company_name']} sells to the same customers as {p['name']}. I want to see it for myself."
+        self.add(23, "visit_business", why, "scouting", company_id=x["company_id"], purpose="observe")
 
     def _plan_rethink(self) -> None:
         """After a bad stretch the CEO says out loud what has to change."""
@@ -649,6 +741,7 @@ class Strategist:
                 self._plan_marketing()
                 self._plan_deals()
                 self._plan_dividend()
+                self._plan_visits()
             self._plan_rethink()
         return self._compose()
 
@@ -675,6 +768,8 @@ class Strategist:
             "efficiency": "The same sales at lower cost.",
             "finance": "A balance sheet that fits our plans.",
             "deal": "An agreement that makes both sides stronger.",
+            "scouting": "A clearer picture of a rival before our next move.",
+            "networking": "A little more trust, which makes a later agreement easier.",
             "strategy_change": "A clearer direction and fewer distractions.",
             "crisis_response": "Enough cash to keep trading.",
         }[topic]

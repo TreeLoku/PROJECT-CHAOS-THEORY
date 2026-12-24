@@ -101,6 +101,7 @@ How the economy works
 - Research raises one product's quality, with returns that diminish over everything spent on that product in one day. Research staff improve all products a little every day; sales staff raise awareness a little every day.
 - Wages, rent, interest and tax fall due whether or not you sell anything. finance.runway_days shows how long your cash lasts. Unpaid obligations put the company in arrears, and arrears that last lead to bankruptcy.
 - The bank lends at most finance.credit_limit, at finance.loan_daily_rate per day.
+- visit_business takes you to another company for part of the day. observe shows what its shop sells, with quality, stock and that day's sales, which are not published anywhere else. network is a talk with its CEO that builds a little trust, at most once a week per company, and trust makes a later offer more welcome. Visits cost nothing but your time: three appointments a day is the most you can keep, talks with suppliers and offers to other companies included. What you find out is in visits the next morning, so go before the decision it is meant for.
 - Deals with other companies need the consent of the other CEO. Offers you receive are in proposals_received, and lapse after a few days.
 
 Deciding
