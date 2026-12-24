@@ -7,7 +7,7 @@ from decimal import Decimal
 from functools import cached_property
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..ledger.service import Ledger, Line, Movement
@@ -42,7 +42,17 @@ class Context:
     def __init__(self, session: Session, world: World, tick: int):
         self.session, self.world, self.tick = session, world, tick
         self.day, self.hour = tick // 24 + 1, tick % 24
-        self.ledger = Ledger(session, world.id, tick, self.day)
+        self._ledger: Ledger | None = None
+
+    @property
+    def ledger(self) -> Ledger:
+        if self._ledger is None:  # quiet hours never touch money, so they never load the books
+            self._ledger = Ledger(self.session, self.world.id, self.tick, self.day)
+        return self._ledger
+
+    def flush(self) -> None:
+        if self._ledger is not None:
+            self._ledger.flush()
 
     def forget(self) -> None:
         """Drop cached rows after a savepoint was rolled back; they reload from the database."""
@@ -177,6 +187,10 @@ class Context:
         """Entity id by customer id."""
         rows = self.session.execute(select(Customer.id, Customer.entity_id).where(Customer.world_id == self.world.id))
         return {customer_id: entity_id for customer_id, entity_id in rows}
+
+    @cached_property
+    def workforce(self) -> int:
+        return self.session.scalar(select(func.count()).where(Employee.world_id == self.world.id)) or 1
 
     @cached_property
     def company_regions(self) -> dict[int, set[int]]:

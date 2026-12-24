@@ -31,7 +31,9 @@ def _other(ctx: Context, company: Company, company_id: int) -> Company:
     return other
 
 
-def _propose(ctx: Context, company: Company, other: Company, kind: str, amount: Decimal, message: str, **terms) -> str:
+def _propose(
+    ctx: Context, company: Company, other: Company, kind: str, amount: Decimal, message: str, terms: dict | None = None
+) -> str:
     if not company.established:
         raise Refused("the company has not been established yet")
     duplicate = ctx.session.scalar(
@@ -45,7 +47,7 @@ def _propose(ctx: Context, company: Company, other: Company, kind: str, amount: 
     ctx.session.add(
         Proposal(
             world_id=ctx.world.id, kind=kind, from_company_id=company.id, to_company_id=other.id, amount=amount,
-            terms=terms, message=message, day=ctx.day, status="pending",
+            terms=terms or {}, message=message, day=ctx.day, status="pending",
         )
     )
     ctx.session.flush()
@@ -56,7 +58,7 @@ def propose_partnership(ctx: Context, company: Company, act: a.ProposePartnershi
     other = _other(ctx, company, act.company_id)
     if any({company.id, other.id} == {p.company_a_id, p.company_b_id} and p.kind == act.kind for p in ctx.partnerships):
         raise Refused("you already have this partnership")
-    return _propose(ctx, company, other, "partnership", ZERO, act.message, kind=act.kind, days=PARTNERSHIP_DAYS)
+    return _propose(ctx, company, other, "partnership", ZERO, act.message, {"kind": act.kind, "days": PARTNERSHIP_DAYS})
 
 
 def propose_investment(ctx: Context, company: Company, act: a.ProposeInvestment) -> str:

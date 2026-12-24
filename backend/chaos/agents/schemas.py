@@ -22,24 +22,24 @@ from ..sanitize import clean_text
 MAX_ACTIONS = 8
 
 
-def _text(min_length: int, max_length: int) -> Any:
-    def clean(value: Any) -> Any:
-        return clean_text(value, max_length) if isinstance(value, str) else value
-
-    return Annotated[str, BeforeValidator(clean), Field(min_length=min_length, max_length=max_length)]
+def _clean(max_length: int) -> BeforeValidator:
+    return BeforeValidator(lambda value: clean_text(value, max_length) if isinstance(value, str) else value)
 
 
 def _finite(value: Decimal) -> Decimal:
     if not value.is_finite():
         raise ValueError("must be a finite number")
-    return money(value)
+    value = money(value)
+    if value <= 0:
+        raise ValueError("must be at least 0.01")
+    return value
 
 
-Name = _text(2, 60)
-Sentence = _text(0, 300)
-Paragraph = _text(0, 600)
+Name = Annotated[str, _clean(60), Field(min_length=2, max_length=60)]
+Sentence = Annotated[str, _clean(300), Field(max_length=300)]
+Paragraph = Annotated[str, _clean(600), Field(max_length=600)]
 Key = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{1,40}$")]
-Id = Annotated[int, Field(ge=1)]
+Id = Annotated[int, Field(ge=1, le=2**63 - 1)]
 Ncr = Annotated[Decimal, Field(gt=0, le=Decimal("100000000")), AfterValidator(_finite)]
 Tier = Literal["economy", "standard", "premium"]
 Role = Literal["production", "sales", "research", "operations"]

@@ -11,9 +11,9 @@ from .context import Context
 
 
 def average_profit(ctx: Context, company: Company, days: int = 14) -> Decimal:
-    """Mean daily net profit over the last `days` closed days (zero before the first close)."""
+    """Mean daily profit, one-off gains excluded, over the last `days` closed days (zero before the first close)."""
     value = ctx.session.scalar(
-        select(func.avg(CompanyFinance.net_profit)).where(
+        select(func.avg(CompanyFinance.net_profit - CompanyFinance.other_income)).where(
             CompanyFinance.company_id == company.id, CompanyFinance.day > ctx.day - 1 - days
         )
     )
