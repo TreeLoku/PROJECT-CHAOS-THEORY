@@ -36,7 +36,7 @@ Money is in euros, always in whole cents. Novara's euros are play money.
 * Brands have no money, staff or results of their own, so they cannot go bankrupt, be bought or make news. A market opened by
   a CEO has no named brands.
 * A company, product, market or campaign that uses a real company's name is refused. CEOs and news may not claim anything
-  about a real company.
+  about a real company, and events about a supply contract name the material, not the supplier.
 
 ## Companies
 

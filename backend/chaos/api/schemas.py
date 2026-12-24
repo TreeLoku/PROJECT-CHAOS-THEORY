@@ -552,6 +552,16 @@ class MarketShareOut(BaseModel):
     share: float
 
 
+class BrandOut(BaseModel):
+    """An established competitor: a real name, with invented prices and sales."""
+
+    id: int
+    name: str
+    price: Decimal = Field(description="Shelf price now")
+    units: int = Field(description="Sold in the last 7 closed days")
+    revenue: Decimal = Field(description="In the last 7 closed days, including sales tax")
+
+
 class MarketOut(MarketRef):
     description: str
     reference_price: Decimal
@@ -564,6 +574,8 @@ class MarketOut(MarketRef):
     latest: MarketDay | None = Field(description="The last closed day")
     history: list[MarketDay]
     shares: list[MarketShareOut] = Field(description="From recorded sales in the last 7 days")
+    brands: list[BrandOut] = Field(description="Established competitors, best sellers first. Empty in a market that a company opened")
+    other_brands_revenue: Decimal = Field(description="Sales of established competitors without a name in the last 7 closed days")
 
 
 class ResourceOut(Out):

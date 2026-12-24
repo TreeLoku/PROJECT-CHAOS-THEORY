@@ -83,7 +83,7 @@ def review_contracts(ctx: Context) -> None:
             continue
         contract.end_day = ctx.day - 1
         ctx.contracts.remove(contract)
-        ctx.event("contract_ended", "deal", f"{supplier.name} ends its contract with {company.name}",
+        ctx.event("contract_ended", "deal", f"{company.name} loses its supply contract for {ctx.resources[supplier.resource_id].name.lower()}",
                   f"{company.name} promised to buy {contract.daily_volume:,} units a day but bought {bought:,} in {REVIEW_DAYS} days.",
                   company=company, supplier_id=supplier.id)
 
