@@ -179,3 +179,85 @@ def test_a_buyout_is_judged_by_its_price(offer, accept):
 
 def test_amounts_are_written_in_euros():
     assert [euros(1234), euros(-1234.56, 2), euros(9.336, 2), euros(-0.3), euros(0)] == ["€1,234", "-€1,234.56", "€9.34", "€0", "€0"]
+
+
+# Visits
+
+
+def shelf(company_id=1, price="13.00", rating=3.0, **changes):
+    return {"company_id": company_id, "company_name": f"Rival {company_id}", "name": "Loaf", "market": "food", "tier": "standard",
+            "price": price, "rating": rating, "rating_count": 9, **changes}
+
+
+def among_rivals(day=21, shelves=(), **changes):
+    report = running_report(day, **changes)
+    for i, rival in enumerate(report["public"]["competitors"]):
+        rival.update(name=f"Rival {rival['id']}", markets=["food"] if i < 3 else ["software"])
+    report["public"]["competitor_products"] = list(shelves)
+    return report
+
+
+def visited(day, purpose="observe", company_id=1, detail="", status="executed"):
+    return PastDecision(day, "scouting", "", (PastAction("visit_business", {"company_id": company_id, "purpose": purpose}, status, detail),))
+
+
+def saw(quality=52, stock=10):
+    food = next(m[1] for m in catalog.MARKETS if m[0] == "food").lower()
+    return f"Rival 1 sells premium {food}: €30.00, quality 90, 1 in stock, 1 sold today; standard {food}: €13.00, quality {quality}, {stock} in stock, 20 sold today"
+
+
+def test_who_goes_out_and_why():
+    def outings(name):
+        seen, decisions = Counter(), []
+        for day in range(30, 90):
+            decision = decide(name, among_rivals(day, [shelf(1, "15.00"), shelf(2, "16.00"), shelf(3, "17.00")]), decisions=tuple(decisions[-7:]))
+            out = actions(decision, "visit_business")
+            seen.update(a["purpose"] for a in out)
+            decisions.append(PastDecision(day, "x", "", tuple(PastAction(a["type"], a, "executed") for a in out)))
+        return seen
+
+    out = {name: outings(name) for name in NAMES}
+    assert out["Victor"]["observe"] > 3 * out["Isabella"]["observe"] > 0
+    assert out["Marcus"]["observe"] > out["Elena"]["observe"]
+    assert out["Victor"]["network"] == 0
+    assert out["Elena"]["network"] > 2 * out["Isabella"]["network"] > 0
+
+
+def test_a_cheaper_rival_is_looked_at_once():
+    report = among_rivals(shelves=[shelf()])
+    visit, = actions(decide("Victor", report), "visit_business")
+    assert (visit["company_id"], visit["purpose"]) == (1, "observe")
+    assert not actions(decide("Victor", report, decisions=(visited(20, detail=saw()),)), "visit_business")
+
+
+@pytest.mark.parametrize(("detail", "price"), [("", "12.74"), (saw(), "12.74"), (saw(quality=40), "13.52"), (saw(stock=0), None)])
+def test_a_price_follows_what_was_seen_in_the_shop(detail, price):
+    decision = decide("Victor", among_rivals(shelves=[shelf()]), decisions=(visited(20, detail=detail),))
+    changes = actions(decision, "set_price")
+    assert [a["price"] for a in changes] == ([price] if price else [])
+
+
+def test_better_goods_at_a_rival_lead_to_more_research():
+    def spent(quality):
+        return sum(float(a["amount"]) for day in (21, 22, 23) for a in actions(
+            decide("Alex", among_rivals(day, [shelf()]), decisions=(visited(day - 1, detail=saw(quality=quality)),)), "invest_research"))
+
+    assert spent(75) > 1.2 * spent(50) > 0
+
+
+def test_a_talk_comes_before_the_proposal():
+    decisions = []
+    met = proposed = 0
+    for day in range(30, 60):
+        decision = decide("Elena", among_rivals(day), decisions=tuple(decisions[-7:]))
+        for offer in actions(decision, "propose_partnership"):
+            proposed += 1
+            met += any(a.parameters == {"company_id": offer["company_id"], "purpose": "network"} for d in decisions[-6:] for a in d.actions)
+        decisions.append(PastDecision(day, "x", "", tuple(
+            PastAction(a["type"], {k: a[k] for k in ("company_id", "purpose")}, "executed") for a in actions(decision, "visit_business"))))
+    assert proposed >= 5 and met >= 0.7 * proposed
+
+
+def test_no_outings_in_a_crisis():
+    broke = among_rivals(shelves=[shelf()], cash="250.00", profit=-90)
+    assert not any(actions(decide(name, broke), "visit_business") for name in NAMES)
