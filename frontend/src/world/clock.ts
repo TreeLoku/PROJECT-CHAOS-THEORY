@@ -31,6 +31,8 @@ export class WorldClock {
   /** While paused: how far a step still has to be played. */
   private playTo = 0;
   private readonly now: () => number;
+  /** Development only: stands still at this moment. */
+  pinned: Hours | null = null;
 
   constructor(now: () => number = () => Date.now()) {
     this.now = now;
@@ -49,6 +51,10 @@ export class WorldClock {
   }
 
   advance(): void {
+    if (this.pinned !== null) {
+      this.shown = this.pinned;
+      return;
+    }
     const source = this.source;
     if (!source) return;
     const now = this.now();

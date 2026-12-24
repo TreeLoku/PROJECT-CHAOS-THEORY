@@ -13,7 +13,12 @@ export default function World() {
   const status = useStatus().data;
   const { data, error, retry } = useWorldState();
   const city = useCity(data);
-  const [clock] = useState(() => new WorldClock());
+  const [clock] = useState(() => {
+    const made = new WorldClock();
+    const hour = import.meta.env.DEV ? new URLSearchParams(location.search).get("hour") : null;
+    if (hour) made.pinned = Number(hour);
+    return made;
+  });
   const [params] = useSearchParams();
   const [ceo, company] = [params.get("ceo"), params.get("company")];
 

@@ -230,7 +230,7 @@ export function planCity(facts: CityFacts): Plan {
   const south = Math.max(...nodes.map((n) => n[1]));
   return {
     cols, rows, nodes, cells, lots, benches, canalCol, homes, districts, bounds: { west, east, north, south },
-    places: placesOf(lots, cells, homes, benches),
+    places: placesOf(lots, homes, benches),
   };
 }
 
@@ -283,14 +283,17 @@ function layOut(items: Item[], cell: Cell, side: Side, region: { id: number; key
   while (unitsOf(filled) < UNITS_PER_SIDE) filled.push({ key: `garden:${cell.index}:${side}:${filled.length}`, kind: "garden" });
   const step = length / UNITS_PER_SIDE;
   let used = 0;
+  // The hall on the square stands along the north street but opens to the square.
+  const turned = cell.use === "square";
   return filled.map((item) => {
     const units = UNITS[item.kind];
     const from = used * step;
     used += units;
     const random = randomFor(item.key);
+    const street = add(a, scale(along, from + (units * step) / 2));
     return {
       key: item.key, kind: item.kind, regionId: region.id, style: region.key, cell: cell.index,
-      front: add(a, scale(along, from + (units * step) / 2)), heading: heading(out),
+      front: turned ? add(street, scale(out, -DEPTH[item.kind])) : street, heading: heading(turned ? scale(out, -1) : out),
       width: units * step, depth: DEPTH[item.kind], floors: floorsOf(item.kind, region.key, random()),
     };
   });
@@ -333,7 +336,7 @@ function benchesOf(cells: readonly Cell[]): Spot[] {
 export const FLOOR = 3.3;
 
 function placesOf(
-  lots: readonly Lot[], cells: readonly Cell[], homes: ReadonlyMap<string, readonly number[]>, benches: readonly Spot[],
+  lots: readonly Lot[], homes: ReadonlyMap<string, readonly number[]>, benches: readonly Spot[],
 ): Plan["places"] {
   const places = new Map<PlaceId, Place & { cell: number; side: Side }>();
   const homeLots = new Map<number, Lot[]>();
@@ -346,7 +349,7 @@ function placesOf(
     const reach = lot.width / 2 - 1.5;
     const standing = [-0.55, 0.55, -0.85, 0.85].map((k): Spot => ({ at: at(reach * k, 0.75), heading: lot.heading }));
     const place = {
-      regionId: lot.regionId, cell: lot.cell, side: cells[lot.cell]!.centre[1] > lot.front[1] ? "north" as const : "south" as const,
+      regionId: lot.regionId, cell: lot.cell, side: Math.cos(lot.heading) < 0 ? "north" as const : "south" as const,
       door: { at: at(0, 0.7), heading: lot.heading + Math.PI }, standing,
       seats: [...benches].sort((a, b) => dist(a.at, lot.front) - dist(b.at, lot.front)).slice(0, 3),
       centre: at(0, -lot.depth / 2), height: lot.floors * FLOOR + 2,
