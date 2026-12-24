@@ -83,6 +83,35 @@ export class BodyMaker {
     return this.mesh.build();
   }
 
+  /** A body for the crowd: every hairstyle and garment is in it once, and each person shows some of them. */
+  walker(part: Record<"crop" | "long" | "bun" | "bob" | "messy" | "ponytail" | "jacket" | "trousers" | "skirt" | "cardigan", number>): BufferGeometry {
+    const { mesh, head } = this;
+    const wear = (option: number, make: () => void) => {
+      mesh.option = option;
+      make();
+      mesh.option = 0;
+    };
+    const sleeve: Outer = { color: "#5a5348", hem: 0.82, neckline: 0.42, open: 0.12, button: 1.08, lapel: "none", sleeves: "full" };
+    head.build();
+    for (const style of ["crop", "long", "bun", "bob", "messy", "ponytail"] as const) wear(part[style], () => head.hairstyle(style));
+    this.top();
+    this.wrap(0.85, 0.99, (v) => mix(-0.05, 0.004, smooth(0, 0.5, v)), { color: "#3d4650", slot: SLOT.lower }, 9);
+    // Worn over the trousers.
+    this.wrap(0.895, 1.1, (v) => mix(0.0125, 0.004, smooth(0.1, 1, v)), { color: "#e9e4d8", slot: SLOT.top }, 9);
+    wear(part.jacket, () => this.outer({ ...sleeve, collar: true }));
+    wear(part.cardigan, () => this.outer({ ...sleeve, hem: 0.62, open: 0.4, flare: 0.08 }));
+    wear(part.skirt, () => this.skirt("skirt", "#3d4650"));
+    for (const side of this.sides) {
+      this.arm(side, undefined, "shirt");
+      for (const option of [part.jacket, part.cardigan]) wear(option, () => this.arm(side, sleeve, "tee", true));
+      wear(part.trousers, () => this.leg(side, false, { color: "#3d4650", slot: SLOT.lower }));
+      wear(part.skirt, () => this.leg(side, true, { color: "#3d4650", slot: SLOT.lower }));
+      this.hand(side);
+      this.shoe(side);
+    }
+    return mesh.build();
+  }
+
   private get skin(): Paint {
     return { color: this.look.skin, slot: SLOT.skin };
   }
@@ -299,9 +328,9 @@ export class BodyMaker {
     return `#${[16, 8, 0].map((shift) => Math.round(((n >> shift) & 255) * factor).toString(16).padStart(2, "0")).join("")}`;
   }
 
-  private arm(side: Side) {
+  private arm(side: Side, outer = this.look.outer, kind = this.look.top.kind, sleeveOnly = false) {
     const { mesh, look } = this;
-    const { outer, top } = look;
+    const { top } = look;
     const { s, shoulder, elbow, wrist } = side;
     const b = look.build;
     const thick = mix(1, b.limbs, 0.8);
@@ -334,12 +363,13 @@ export class BodyMaker {
     };
     const cloth: Paint = { color: top.color, slot: SLOT.top };
     const high = shoulder.y + 0.041;
-    const bare = top.kind === "tee" && (!outer || outer.sleeves === "none");
+    const bare = kind === "tee" && (!outer || outer.sleeves === "none");
     if (outer && outer.sleeves !== "none") {
       const paint: Paint = { color: outer.color, slot: SLOT.outer };
       if (outer.sleeves === "full") {
-        tube(wrist.y + 0.012, high, 0.011, paint, 0.004);
-        if (top.kind !== "tee") tube(wrist.y - 0.004, wrist.y + 0.05, 0.007, cloth, 0);
+        tube(wrist.y + 0.012, high, sleeveOnly ? 0.0165 : 0.011, paint, 0.004);
+        if (sleeveOnly) return;
+        if (kind !== "tee") tube(wrist.y - 0.004, wrist.y + 0.05, 0.007, cloth, 0);
       } else {
         const end = elbow.y - 0.075;
         tube(end, high, 0.011, paint, 0.004);
@@ -411,19 +441,23 @@ export class BodyMaker {
       this.wrap(1.012, 1.04, () => 0.0095, { color: look.belt }, 2);
       if (this.fine) mesh.box([0, 1.026, this.onTrunk(1.026, 0, 0.012).z], [0.036, 0.03, 0.006], { color: "#c8b27a" }, trunkWeights);
     }
-    if (skirt) {
-      const hem = kind === "skirt" ? 0.5 : 0.24;
-      const flare = kind === "skirt" ? 0.015 : 0.11;
-      const pleats = kind === "skirt" ? 0 : 0.011;
-      const at = (deep: number) => (u: number, v: number) => {
-        const y = mix(hem, 1.02, v);
-        const a = u * PI * 2;
-        return this.onTrunk(y, a, 0.0068 - deep + pleats * Math.sin(a * 14) * smooth(0.95, hem, y), flare);
-      };
-      mesh.sheet(at(0), mesh.segments(kind === "skirt" ? 40 : 84, 16), mesh.segments(18, 6), paint, trunkWeights, { closed: true });
-      mesh.sheet(at(0.005), mesh.segments(30, 12), mesh.segments(8, 3), { color: this.tint(color, 0.6) }, trunkWeights, { closed: true, flip: true });
-    }
+    if (kind === "skirt" || kind === "longskirt") this.skirt(kind, color);
     for (const side of this.sides) this.leg(side, skirt, paint, stripe, cuff);
+  }
+
+  private skirt(kind: "skirt" | "longskirt", color: string) {
+    const { mesh } = this;
+    const paint: Paint = { color, slot: SLOT.lower };
+    const hem = kind === "skirt" ? 0.5 : 0.24;
+    const flare = kind === "skirt" ? 0.015 : 0.11;
+    const pleats = kind === "skirt" ? 0 : 0.011;
+    const at = (deep: number) => (u: number, v: number) => {
+      const y = mix(hem, 1.02, v);
+      const a = u * PI * 2;
+      return this.onTrunk(y, a, 0.0068 - deep + pleats * Math.sin(a * 14) * smooth(0.95, hem, y), flare);
+    };
+    mesh.sheet(at(0), mesh.segments(kind === "skirt" ? 40 : 84, 16), mesh.segments(18, 6), paint, trunkWeights, { closed: true });
+    mesh.sheet(at(0.005), mesh.segments(30, 12), mesh.segments(8, 3), { color: this.tint(color, 0.6) }, trunkWeights, { closed: true, flip: true });
   }
 
   private leg(side: Side, bare: boolean, paint: Paint, stripe?: string, cuff?: string) {
