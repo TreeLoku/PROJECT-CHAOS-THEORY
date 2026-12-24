@@ -160,7 +160,7 @@ function Performance({ company, days, setDays }: { company: Detail } & Range) {
         <Chart title="Cash" note="At the end of each day" days={rows} format={euros} zero
           series={[{ name: "Cash", value: (d) => Number(d.cash) }]} />
         <div className="grid min-w-0 bg-ground lg:max-2xl:col-span-2">
-          <Chart title="Market share" note="Share of all spending, incumbents included, in the markets where it sold that day" days={rows}
+          <Chart title="Market share" note="Share of all spending, established brands included, in the markets where it sold that day" days={rows}
             format={percent} axisFormat={(v) => `${Number((v * 100).toFixed(1))}%`} zero series={[{ name: "Market share", value: (d) => d.market_share }]} />
         </div>
       </Panes>
@@ -323,7 +323,7 @@ const WITHDRAWN = [OWN_PRODUCT, ...OFFER.filter((c) => c.header !== "Sold today"
 function MarketShares({ company }: { company: Detail }) {
   const markets = useApi<Schema<"MarketOut">[]>("day", "/economy/markets");
   return (
-    <Pane title="Share per market" note="Of what companies sold in the last 7 days, incumbents left out">
+    <Pane title="Share per market" note="Of what companies sold in the last 7 days, established brands left out">
       <Loaded query={markets}>
         {(all) => {
           const items = all.flatMap((m) => {
