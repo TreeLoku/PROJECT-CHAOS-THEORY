@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
@@ -16,7 +17,7 @@ from ..config import get_settings
 from .deps import Db
 from .live import hub
 from .live import router as live_router
-from .routes import agents, companies, economy, history, leaderboard, marketplace, world
+from .routes import agents, city, companies, economy, history, leaderboard, marketplace, world
 from .security import GuardMiddleware
 
 log = logging.getLogger(__name__)
@@ -61,13 +62,14 @@ def create_app() -> FastAPI:
     )
     for router in (
         health, world.router, world.admin, companies.router, agents.router, economy.router, marketplace.router,
-        history.router, leaderboard.router,
+        history.router, leaderboard.router, city.router,
     ):
         app.include_router(router, prefix="/api")
     app.include_router(live_router)
     app.add_exception_handler(OperationalError, database_unavailable)
     app.add_exception_handler(PoolTimeout, database_unavailable)
     app.add_exception_handler(RequestValidationError, invalid_request)
+    app.add_middleware(GZipMiddleware, minimum_size=2000, compresslevel=5)
     app.add_middleware(GuardMiddleware)
     app.add_middleware(
         CORSMiddleware, allow_origins=get_settings().allowed_origins, allow_credentials=True,

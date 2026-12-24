@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../App.tsx";
+import { Lazy } from "../ui/lazy.tsx";
 import { togglePick } from "./Leaderboard.tsx";
 import { modeText } from "./AgentActivity.tsx";
 import { brandRows } from "./Marketplace.tsx";
@@ -75,7 +76,7 @@ function open(path: string) {
   return client;
 }
 
-it.each(["/", "/companies", "/ceos", "/economy", "/marketplace", "/news", "/leaderboard", "/timeline", "/agents", "/settings"])(
+it.each(["/", "/world", "/companies", "/ceos", "/economy", "/marketplace", "/news", "/leaderboard", "/timeline", "/agents", "/settings"])(
   "%s opens on a world where nothing has happened, without errors", async (path) => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
     open(path);
@@ -261,4 +262,20 @@ it("says at the top who decides now", () => {
   expect(modeText({ ...ai, mode: "budget_reached" }).title).toBe("The AI budget is reached.");
   expect(modeText({ ...ai, mode: "failing" }).text).toBe("Last error: rate limited. CEOs without an answer change nothing that day.");
   expect(modeText({ ...ai, mode: "active" }).text).toContain("once per 3 virtual days");
+});
+
+it("gives the 3D world the whole window and keeps the menu", async () => {
+  open("/world");
+  expect(await screen.findByRole("heading", { level: 1, name: "3D world" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "3D world" }).getAttribute("aria-current")).toBe("page");
+  expect(screen.queryByText("Sign in to control")).toBeNull();
+  await userEvent.click(screen.getByRole("link", { name: "Economy" }));
+  expect(await screen.findByText("Sign in to control")).toBeTruthy();
+});
+
+it("keeps the menu when a page breaks", () => {
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const Broken = () => { throw new Error("no WebGL"); };
+  render(<Lazy><Broken /></Lazy>);
+  expect(screen.getByRole("alert").textContent).toContain("This page could not be shown");
 });

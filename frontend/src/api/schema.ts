@@ -157,6 +157,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/city": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get City */
+        get: operations["get_city_api_city_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/city/residents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Residents
+         * @description Every simulated person, with their job. Nobody's position is recorded: the shifts are fixed rules per kind of work.
+         */
+        get: operations["get_residents_api_city_residents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/companies": {
         parameters: {
             query?: never;
@@ -965,6 +1002,281 @@ export interface components {
             /** Risk Tolerance */
             risk_tolerance: number;
         };
+        /** CityBrand */
+        CityBrand: {
+            /** Id */
+            id: number;
+            market: components["schemas"]["MarketRef"];
+            /** Name */
+            name: string;
+            /** Units Sold Today */
+            units_sold_today: number;
+        };
+        /** CityCeo */
+        CityCeo: {
+            /** Company Id */
+            company_id: number;
+            /**
+             * Home Region Id
+             * @description Null until the CEO has chosen where to start
+             */
+            home_region_id: number | null;
+            /** Id */
+            id: number;
+            latest_decision: components["schemas"]["CityDecision"] | null;
+            /**
+             * Mood
+             * @description From the newest good or bad event at the company in the last 6 hours
+             */
+            mood: ("good" | "bad") | null;
+            mood_event: components["schemas"]["MoodEvent"] | null;
+            /** Name */
+            name: string;
+            /**
+             * Objective
+             * @description The first goal of the company, or else its strategy
+             */
+            objective: string | null;
+            /** Status */
+            status: string;
+            /**
+             * Visits
+             * @description Today's visits and later ones. Empty as long as the simulation records none
+             */
+            visits: components["schemas"]["Visit"][];
+        };
+        /** CityCompany */
+        CityCompany: {
+            /** Ceo Id */
+            ceo_id: number;
+            /** Ceo Name */
+            ceo_name: string;
+            /** Closed Day */
+            closed_day: number | null;
+            /** Established */
+            established: boolean;
+            focus_market: components["schemas"]["MarketRef"] | null;
+            /** Founded Day */
+            founded_day: number | null;
+            /** Headcount */
+            headcount: number;
+            /**
+             * Home Property Id
+             * @description Where the CEO works: the oldest leased building in the home region that is not an outlet
+             */
+            home_property_id: number | null;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Produced Today */
+            produced_today: number;
+            /**
+             * Production Property Id
+             * @description The largest leased building that is not an outlet
+             */
+            production_property_id: number | null;
+            /** Products */
+            products: components["schemas"]["CityProduct"][];
+            /** Profit 7D */
+            profit_7d: string;
+            /** Revenue 7D */
+            revenue_7d: string;
+            /** Sold Today */
+            sold_today: number;
+            /** Status */
+            status: string;
+            /** Stock Units */
+            stock_units: number;
+            /** Valuation */
+            valuation: string;
+        };
+        /** CityDecision */
+        CityDecision: {
+            /** Day */
+            day: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "ai" | "mock" | "cached" | "fallback";
+            /** Summary */
+            summary: string;
+            /** Type */
+            type: string;
+        };
+        /** CityDelivery */
+        CityDelivery: {
+            /** Amount */
+            amount: string;
+            /** Company Id */
+            company_id: number;
+            /** Id */
+            id: number;
+            /** Place */
+            place: string | null;
+            /** Quantity */
+            quantity: number;
+            /** Resource */
+            resource: string;
+            /** Supplier Id */
+            supplier_id: number;
+            /**
+             * Tick
+             * @description On the scale of current_tick: virtual hours since the start
+             */
+            tick: number;
+        };
+        /** CityEffect */
+        CityEffect: {
+            /** End Day */
+            end_day: number;
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: string;
+            /** Market Id */
+            market_id: number | null;
+            /** Region Id */
+            region_id: number | null;
+            /** Title */
+            title: string;
+        };
+        /**
+         * CityOut
+         * @description What the 3D world shows: who is where, and why. Always the state at the end of `tick`.
+         */
+        CityOut: {
+            /** Active Companies */
+            active_companies: number;
+            /** Brands */
+            brands: components["schemas"]["CityBrand"][];
+            /** Ceos */
+            ceos: components["schemas"]["CityCeo"][];
+            /** Companies */
+            companies: components["schemas"]["CityCompany"][];
+            /** Day */
+            day: number;
+            /**
+             * Deliveries
+             * @description Materials bought today
+             */
+            deliveries: components["schemas"]["CityDelivery"][];
+            /**
+             * Effects
+             * @description World events in force
+             */
+            effects: components["schemas"]["CityEffect"][];
+            /** Employed */
+            employed: number;
+            /** Hour */
+            hour: number;
+            /** Population */
+            population: number;
+            /** Properties */
+            properties: components["schemas"]["CityProperty"][];
+            /**
+             * Purchases
+             * @description Of the current virtual hour and the one before
+             */
+            purchases: components["schemas"]["CityPurchase"][];
+            /** Regions */
+            regions: components["schemas"]["RegionOut"][];
+            /** Suppliers */
+            suppliers: components["schemas"]["CitySupplier"][];
+            /**
+             * Tick
+             * @description On the scale of current_tick: virtual hours since the start
+             */
+            tick: number;
+            /** Unemployed */
+            unemployed: number;
+        };
+        /** CityProduct */
+        CityProduct: {
+            /** Id */
+            id: number;
+            market: components["schemas"]["MarketRef"];
+            /** Name */
+            name: string;
+            /** Price */
+            price: string;
+            /** Sold Today */
+            sold_today: number;
+            /** Stock */
+            stock: number;
+        };
+        /** CityProperty */
+        CityProperty: {
+            /** Capacity */
+            capacity: number;
+            /**
+             * Company Id
+             * @description Null while the building is vacant
+             */
+            company_id: number | null;
+            /** Daily Rent */
+            daily_rent: string;
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "studio" | "workshop" | "factory" | "outlet";
+            /** @description Who left this building last. Null until the simulation records it */
+            last_company: components["schemas"]["Ref"] | null;
+            /** Leased Day */
+            leased_day: number | null;
+            /** Name */
+            name: string;
+            /** Region Id */
+            region_id: number;
+            /** Staff */
+            staff: number;
+            /** Vacated Day */
+            vacated_day: number | null;
+        };
+        /** CityPurchase */
+        CityPurchase: {
+            /** Amount */
+            amount: string;
+            /**
+             * Company Id
+             * @description Null for the established brands, which share the arcade of the region
+             */
+            company_id: number | null;
+            /** Customer Id */
+            customer_id: number;
+            /**
+             * Items
+             * @description Empty for the established brands: only the total is recorded
+             */
+            items: components["schemas"]["PurchaseItem"][];
+            /**
+             * Place
+             * @description Null if the seller has no building left
+             */
+            place: string | null;
+            /**
+             * Tick
+             * @description On the scale of current_tick: virtual hours since the start
+             */
+            tick: number;
+        };
+        /** CitySupplier */
+        CitySupplier: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Region Id */
+            region_id: number;
+            /** Resource */
+            resource: string;
+            /** Sold Today */
+            sold_today: number;
+        };
         /** CompanyDetail */
         CompanyDetail: {
             acquired_by: components["schemas"]["Ref"] | null;
@@ -1609,6 +1921,20 @@ export interface components {
             /** Tags */
             tags: unknown[];
         };
+        /** MoodEvent */
+        MoodEvent: {
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: string;
+            /**
+             * Tick
+             * @description On the scale of current_tick: virtual hours since the start
+             */
+            tick: number;
+            /** Title */
+            title: string;
+        };
         /** NewsOut */
         NewsOut: {
             /** Author */
@@ -1744,6 +2070,15 @@ export interface components {
             /** Requests */
             requests: number;
         };
+        /** PurchaseItem */
+        PurchaseItem: {
+            /** Product */
+            product: string;
+            /** Product Id */
+            product_id: number;
+            /** Quantity */
+            quantity: number;
+        };
         /** Ref */
         Ref: {
             /** Id */
@@ -1811,6 +2146,45 @@ export interface components {
             population?: number | null;
             /** Seed */
             seed?: number | null;
+        };
+        /** Resident */
+        Resident: {
+            /** Company Id */
+            company_id: number | null;
+            /**
+             * Employer
+             * @description general: the established brands
+             */
+            employer: ("company" | "general" | "government") | null;
+            /**
+             * Id
+             * @description The customer id
+             */
+            id: number;
+            /** Name */
+            name: string;
+            /** Region Id */
+            region_id: number;
+            /** Role */
+            role: string | null;
+            /** Salary */
+            salary: string | null;
+            /** Segment */
+            segment: string;
+            /** Shift End */
+            shift_end: number | null;
+            /**
+             * Shift Start
+             * @description Hour of the day
+             */
+            shift_start: number | null;
+            /** Shopping Hour */
+            shopping_hour: number;
+            /**
+             * Workplace
+             * @description Null without a job, or if the employer has no building
+             */
+            workplace: string | null;
         };
         /** ResourceOut */
         ResourceOut: {
@@ -2004,6 +2378,42 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** Visit */
+        Visit: {
+            /**
+             * End Tick
+             * @description On the scale of current_tick: virtual hours since the start
+             */
+            end_tick: number;
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: string;
+            /** Other Ceo Id */
+            other_ceo_id: number | null;
+            /**
+             * Outcome
+             * @description What the simulation did, null until the visit is completed
+             */
+            outcome: string | null;
+            /**
+             * Place
+             * @description property:ID, supplier:ID, arcade:REGION_ID, bank or city_hall
+             */
+            place: string;
+            /** Purpose */
+            purpose: string;
+            /**
+             * Start Tick
+             * @description On the scale of current_tick: virtual hours since the start
+             */
+            start_tick: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "planned" | "under_way" | "completed" | "cancelled";
         };
         /** WorldOut */
         WorldOut: {
@@ -2349,6 +2759,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_city_api_city_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CityOut"];
+                };
+            };
+        };
+    };
+    get_residents_api_city_residents_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Resident"][];
                 };
             };
         };
