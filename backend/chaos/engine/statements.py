@@ -125,11 +125,12 @@ def _market_shares(ctx: Context) -> dict[int, float]:
 def value_company(ctx: Context, company: Company, today: CompanyFinance) -> Decimal:
     """Net assets, plus thirty days of recent average operating profit (one-off gains excluded), plus a brand premium on recent sales."""
     profit, revenue = ctx.session.execute(
-        select(func.avg(CompanyFinance.net_profit - CompanyFinance.other_income), func.avg(CompanyFinance.revenue)).where(
+        select(func.sum(CompanyFinance.net_profit - CompanyFinance.other_income), func.sum(CompanyFinance.revenue)).where(
             CompanyFinance.company_id == company.id, CompanyFinance.day > ctx.day - 14
         )
     ).one()
-    profit, revenue = Decimal(profit or 0), Decimal(revenue or 0)
+    # Always over fourteen days: a young company is not judged as if its founding costs came back every day.
+    profit, revenue = Decimal(profit or 0) / 14, Decimal(revenue or 0) / 14
     brand = revenue * Decimal(str(max(0.0, company.reputation - 40) / 100)) * 8
     fair = max(ZERO, today.equity + profit * (30 if profit > 0 else 12) + brand)
     return money(fair if today.day <= 1 else (company.valuation + fair) / 2)

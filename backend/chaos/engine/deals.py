@@ -111,11 +111,11 @@ def _partner(ctx: Context, sender: Company, company: Company, offer: Proposal) -
 
 
 def _invest(ctx: Context, investor: Company, target: Company, offer: Proposal) -> str:
-    """New shares at the target's current valuation. The cash goes to the target company."""
+    """New shares at the target's valuation, but never below its net assets. The cash goes to the target company."""
     amount = offer.amount
     if ctx.cash(investor) < amount:
         raise Refused(f"{investor.name} can no longer fund its offer", failed=True)
-    valuation = max(target.valuation, Decimal(1000))
+    valuation = max(target.valuation, ctx.ledger.equity(target.entity_id), Decimal(1000))
     shares = int(amount / valuation * target.shares_outstanding)
     held = holding(ctx, target, investor.entity_id)
     owned_after = Decimal((held.shares if held else 0) + shares) / (target.shares_outstanding + shares)

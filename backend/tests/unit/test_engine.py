@@ -423,6 +423,21 @@ def test_statement_matches_the_ledger(bench):
     assert row.equity - Decimal(10_000) == row.net_profit  # day one: everything that changed went through the P&L
 
 
+def test_a_young_company_is_not_worthless(bench):
+    company = bench.found()
+    bench.product(company)
+    ctx = bench.at(1, 23)
+    statements.close_markets(ctx)
+    row = statements.close_finances(ctx)[company.id]
+    assert row.equity / 2 < row.valuation <= row.equity
+    investor = bench.found(1)
+    bench.act(investor, {"type": "propose_investment", "company_id": company.id, "amount": "900"})
+    company.valuation = Decimal(0)
+    bench.act(company, {"type": "respond_proposal", "proposal_id": bench.session.scalar(select(Proposal.id)), "accept": True})
+    stake = bench.session.scalar(select(Shareholder.shares).where(Shareholder.holder_entity_id == investor.entity_id, Shareholder.company_id == company.id))
+    assert stake / company.shares_outstanding < 0.11
+
+
 def test_allocate_is_exact():
     for total in ("0.01", "100.00", "33.33"):
         parts = allocate(money(total), [Decimal(1), Decimal(1), Decimal(1)])

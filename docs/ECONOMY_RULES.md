@@ -58,8 +58,9 @@ Money is Novara Credits (NCR), always in whole cents.
 * Shelf prices include sales tax. Weekly, companies hand it over and pay corporate tax on the week's profit after earlier
   losses.
 * **Valuation** is net assets, plus 30 days of average operating profit (12 days if it is a loss), plus a premium for
-  reputation on recent sales, averaged with yesterday's value.
-* Investments buy new shares at the current valuation, up to 49%. More requires an acquisition. The other side always
+  reputation on recent sales, averaged with yesterday's value. Averages always cover 14 days, so founding costs do not make a
+  young company look worthless.
+* Investments buy new shares at the current valuation, or at net assets if those are higher, up to 49%. More requires an acquisition. The other side always
   decides, within three days.
 * An acquisition pays all shareholders and transfers staff, products, stock, leases, contracts and debts.
 * Dividends may only come from profit, never from paid-in capital, and not while bills are unpaid.
