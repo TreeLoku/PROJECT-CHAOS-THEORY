@@ -259,3 +259,50 @@ def test_a_brief_holds_only_the_ceos_own_material(reported):
         assert sum(m in text for m in marker.values()) == 1
     with transaction() as session:
         assert session.scalar(select(func.count(func.distinct(AgentDecision.agent_id)))) == 12
+
+
+def test_every_decision_says_where_it_came_from(reported, monkeypatch):
+    gather_decisions(reported, 1)
+    assert {(d.source, d.used_fallback) for d in rows(AgentDecision)} == {("mock", False)}
+
+
+def test_a_failure_can_mean_holding_course_instead_of_the_strategist(reported, monkeypatch):
+    monkeypatch.setenv("CHAOS_AI_FALLBACK", "hold")
+    config.get_settings.cache_clear()
+    gather_decisions(reported, 1, provider=Scripted("timed out"))
+    decisions = rows(AgentDecision)
+    assert {(d.source, d.decision_type, d.provider) for d in decisions} == {("fallback", "hold", "none")}
+    assert all(d.error for d in decisions) and not rows(DecisionAction) and {c.provider for c in rows(AiCall)} == {"scripted"}
+
+
+def test_between_thinking_days_a_ceo_keeps_to_its_last_real_decision(reported, monkeypatch):
+    monkeypatch.setenv("CHAOS_CEO_THINK_EVERY_DAYS", "3")
+    config.get_settings.cache_clear()
+    only_one_company(reported)
+
+    def day(number, **company):
+        with transaction() as session:
+            first = session.scalars(select(CompanyReport).order_by(CompanyReport.id)).first()
+            content = {**first.content, "day": number, "company": {**first.content["company"], "established": True, **company}}
+            for old in session.scalars(select(CompanyReport).where(CompanyReport.day == number)):
+                session.delete(old)
+            session.flush()
+            session.add(CompanyReport(company_id=first.company_id, day=number, content=content))
+        gather_decisions(reported, number, provider=Scripted(GOOD))
+
+    for number in (2, 3, 4, 5):
+        day(number)
+    day(6, status="distressed")
+    found = {d.day: d for d in rows(AgentDecision)}
+    assert [found[n].source for n in (2, 3, 4, 5, 6)] == ["ai", "cached", "cached", "ai", "ai"]
+    assert found[3].reasoning_summary.startswith("Keeps to the plan of day 2: ") and found[3].latency_ms == 0
+    assert {c.day for c in rows(AiCall)} == {2, 5, 6}
+
+
+def test_a_missing_key_is_no_failed_request(reported, monkeypatch):
+    monkeypatch.setenv("CHAOS_AI_PROVIDER", "anthropic")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-someone-elses")
+    config.get_settings.cache_clear()
+    gather_decisions(reported, 1)
+    assert {(d.source, d.error) for d in rows(AgentDecision)} == {("fallback", "no API key is set (CHAOS_ANTHROPIC_API_KEY)")}
+    assert {c.provider for c in rows(AiCall)} == {"mock"}
