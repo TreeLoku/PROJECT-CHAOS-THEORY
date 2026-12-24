@@ -40,10 +40,13 @@ jobs:
       - name: Lint
         run: uv run ruff check .
       - name: Type check
+        if: ${{ !cancelled() }}
         run: uv run mypy chaos
       - name: Tests
+        if: ${{ !cancelled() }}
         run: uv run pytest --durations=10
       - name: Known vulnerabilities in dependencies
+        if: ${{ !cancelled() }}
         run: |
           uv export --locked --no-dev --no-emit-project --format requirements-txt > /tmp/requirements.txt
           uvx pip-audit --requirement /tmp/requirements.txt --disable-pip
