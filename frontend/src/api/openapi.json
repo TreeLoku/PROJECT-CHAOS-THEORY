@@ -32,6 +32,17 @@
      "type": {
       "title": "Type",
       "type": "string"
+     },
+     "visit": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ActionVisit"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Null for an action that needs no visit"
      }
     },
     "required": [
@@ -40,9 +51,42 @@
      "parameters",
      "names",
      "status",
-     "detail"
+     "detail",
+     "visit"
     ],
     "title": "ActionOut",
+    "type": "object"
+   },
+   "ActionVisit": {
+    "description": "When the CEO goes there. A talk stays pending, and is decided by the engine when the visit ends.",
+    "properties": {
+     "end_tick": {
+      "description": "On the scale of current_tick: virtual hours since the start",
+      "title": "End Tick",
+      "type": "integer"
+     },
+     "start_tick": {
+      "description": "On the scale of current_tick: virtual hours since the start",
+      "title": "Start Tick",
+      "type": "integer"
+     },
+     "status": {
+      "enum": [
+       "planned",
+       "under_way",
+       "completed",
+       "cancelled"
+      ],
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "start_tick",
+     "end_tick",
+     "status"
+    ],
+    "title": "ActionVisit",
     "type": "object"
    },
    "AgentActivityOut": {
@@ -784,6 +828,768 @@
      "average_outcome"
     ],
     "title": "CeoSummary",
+    "type": "object"
+   },
+   "CityBrand": {
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "market": {
+      "$ref": "#/components/schemas/MarketRef"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "units_sold_today": {
+      "title": "Units Sold Today",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "market",
+     "units_sold_today"
+    ],
+    "title": "CityBrand",
+    "type": "object"
+   },
+   "CityCeo": {
+    "properties": {
+     "company_id": {
+      "title": "Company Id",
+      "type": "integer"
+     },
+     "home_region_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Null until the CEO has chosen where to start",
+      "title": "Home Region Id"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "latest_decision": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CityDecision"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "mood": {
+      "anyOf": [
+       {
+        "enum": [
+         "good",
+         "bad"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "From the newest good or bad event at the company in the last 6 hours",
+      "title": "Mood"
+     },
+     "mood_event": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MoodEvent"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "objective": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The first goal of the company, or else its strategy",
+      "title": "Objective"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "visits": {
+      "description": "Today's, by hour. Planned at 06:00",
+      "items": {
+       "$ref": "#/components/schemas/Visit"
+      },
+      "title": "Visits",
+      "type": "array"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "company_id",
+     "status",
+     "home_region_id",
+     "objective",
+     "latest_decision",
+     "mood",
+     "mood_event",
+     "visits"
+    ],
+    "title": "CityCeo",
+    "type": "object"
+   },
+   "CityCompany": {
+    "properties": {
+     "ceo_id": {
+      "title": "Ceo Id",
+      "type": "integer"
+     },
+     "ceo_name": {
+      "title": "Ceo Name",
+      "type": "string"
+     },
+     "closed_day": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Closed Day"
+     },
+     "established": {
+      "title": "Established",
+      "type": "boolean"
+     },
+     "focus_market": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MarketRef"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "founded_day": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Founded Day"
+     },
+     "headcount": {
+      "title": "Headcount",
+      "type": "integer"
+     },
+     "home_property_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Where the CEO works: the oldest leased building in the home region that is not an outlet",
+      "title": "Home Property Id"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "produced_today": {
+      "title": "Produced Today",
+      "type": "integer"
+     },
+     "production_property_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The largest leased building that is not an outlet",
+      "title": "Production Property Id"
+     },
+     "products": {
+      "items": {
+       "$ref": "#/components/schemas/CityProduct"
+      },
+      "title": "Products",
+      "type": "array"
+     },
+     "profit_7d": {
+      "title": "Profit 7D",
+      "type": "string"
+     },
+     "revenue_7d": {
+      "title": "Revenue 7D",
+      "type": "string"
+     },
+     "sold_today": {
+      "title": "Sold Today",
+      "type": "integer"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "stock_units": {
+      "title": "Stock Units",
+      "type": "integer"
+     },
+     "valuation": {
+      "title": "Valuation",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "status",
+     "ceo_id",
+     "ceo_name",
+     "established",
+     "home_property_id",
+     "production_property_id",
+     "focus_market",
+     "headcount",
+     "valuation",
+     "revenue_7d",
+     "profit_7d",
+     "founded_day",
+     "closed_day",
+     "produced_today",
+     "stock_units",
+     "sold_today",
+     "products"
+    ],
+    "title": "CityCompany",
+    "type": "object"
+   },
+   "CityDecision": {
+    "properties": {
+     "day": {
+      "title": "Day",
+      "type": "integer"
+     },
+     "source": {
+      "enum": [
+       "ai",
+       "mock",
+       "cached",
+       "fallback"
+      ],
+      "title": "Source",
+      "type": "string"
+     },
+     "summary": {
+      "title": "Summary",
+      "type": "string"
+     },
+     "type": {
+      "title": "Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "day",
+     "type",
+     "summary",
+     "source"
+    ],
+    "title": "CityDecision",
+    "type": "object"
+   },
+   "CityDelivery": {
+    "properties": {
+     "amount": {
+      "title": "Amount",
+      "type": "string"
+     },
+     "company_id": {
+      "title": "Company Id",
+      "type": "integer"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "place": {
+      "anyOf": [
+       {
+        "description": "property:ID, supplier:ID, arcade:REGION_ID, bank or city_hall",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Place"
+     },
+     "quantity": {
+      "title": "Quantity",
+      "type": "integer"
+     },
+     "resource": {
+      "title": "Resource",
+      "type": "string"
+     },
+     "supplier_id": {
+      "title": "Supplier Id",
+      "type": "integer"
+     },
+     "tick": {
+      "description": "On the scale of current_tick: virtual hours since the start",
+      "title": "Tick",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "tick",
+     "supplier_id",
+     "company_id",
+     "place",
+     "resource",
+     "quantity",
+     "amount"
+    ],
+    "title": "CityDelivery",
+    "type": "object"
+   },
+   "CityEffect": {
+    "properties": {
+     "end_day": {
+      "title": "End Day",
+      "type": "integer"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "market_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Market Id"
+     },
+     "region_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Region Id"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "title",
+     "region_id",
+     "market_id",
+     "end_day"
+    ],
+    "title": "CityEffect",
+    "type": "object"
+   },
+   "CityOut": {
+    "description": "What the 3D world shows: who is where, and why. Always the state at the end of `tick`.",
+    "properties": {
+     "active_companies": {
+      "title": "Active Companies",
+      "type": "integer"
+     },
+     "brands": {
+      "items": {
+       "$ref": "#/components/schemas/CityBrand"
+      },
+      "title": "Brands",
+      "type": "array"
+     },
+     "ceos": {
+      "items": {
+       "$ref": "#/components/schemas/CityCeo"
+      },
+      "title": "Ceos",
+      "type": "array"
+     },
+     "companies": {
+      "items": {
+       "$ref": "#/components/schemas/CityCompany"
+      },
+      "title": "Companies",
+      "type": "array"
+     },
+     "day": {
+      "title": "Day",
+      "type": "integer"
+     },
+     "deliveries": {
+      "description": "Materials bought today",
+      "items": {
+       "$ref": "#/components/schemas/CityDelivery"
+      },
+      "title": "Deliveries",
+      "type": "array"
+     },
+     "effects": {
+      "description": "World events in force",
+      "items": {
+       "$ref": "#/components/schemas/CityEffect"
+      },
+      "title": "Effects",
+      "type": "array"
+     },
+     "employed": {
+      "title": "Employed",
+      "type": "integer"
+     },
+     "hour": {
+      "title": "Hour",
+      "type": "integer"
+     },
+     "population": {
+      "title": "Population",
+      "type": "integer"
+     },
+     "properties": {
+      "items": {
+       "$ref": "#/components/schemas/CityProperty"
+      },
+      "title": "Properties",
+      "type": "array"
+     },
+     "purchases": {
+      "description": "Of the current virtual hour and the one before",
+      "items": {
+       "$ref": "#/components/schemas/CityPurchase"
+      },
+      "title": "Purchases",
+      "type": "array"
+     },
+     "regions": {
+      "items": {
+       "$ref": "#/components/schemas/RegionOut"
+      },
+      "title": "Regions",
+      "type": "array"
+     },
+     "suppliers": {
+      "items": {
+       "$ref": "#/components/schemas/CitySupplier"
+      },
+      "title": "Suppliers",
+      "type": "array"
+     },
+     "tick": {
+      "description": "On the scale of current_tick: virtual hours since the start",
+      "title": "Tick",
+      "type": "integer"
+     },
+     "unemployed": {
+      "title": "Unemployed",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "tick",
+     "day",
+     "hour",
+     "population",
+     "employed",
+     "unemployed",
+     "active_companies",
+     "regions",
+     "properties",
+     "companies",
+     "suppliers",
+     "brands",
+     "ceos",
+     "purchases",
+     "deliveries",
+     "effects"
+    ],
+    "title": "CityOut",
+    "type": "object"
+   },
+   "CityProduct": {
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "market": {
+      "$ref": "#/components/schemas/MarketRef"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "price": {
+      "title": "Price",
+      "type": "string"
+     },
+     "sold_today": {
+      "title": "Sold Today",
+      "type": "integer"
+     },
+     "stock": {
+      "title": "Stock",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "market",
+     "price",
+     "stock",
+     "sold_today"
+    ],
+    "title": "CityProduct",
+    "type": "object"
+   },
+   "CityProperty": {
+    "properties": {
+     "capacity": {
+      "title": "Capacity",
+      "type": "integer"
+     },
+     "company_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Null while the building is vacant",
+      "title": "Company Id"
+     },
+     "daily_rent": {
+      "title": "Daily Rent",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "kind": {
+      "enum": [
+       "studio",
+       "workshop",
+       "factory",
+       "outlet"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "last_company": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Ref"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Who left this building last"
+     },
+     "leased_day": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Leased Day"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "region_id": {
+      "title": "Region Id",
+      "type": "integer"
+     },
+     "staff": {
+      "title": "Staff",
+      "type": "integer"
+     },
+     "vacated_day": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Vacated Day"
+     }
+    },
+    "required": [
+     "id",
+     "region_id",
+     "kind",
+     "name",
+     "capacity",
+     "daily_rent",
+     "company_id",
+     "leased_day",
+     "last_company",
+     "vacated_day",
+     "staff"
+    ],
+    "title": "CityProperty",
+    "type": "object"
+   },
+   "CityPurchase": {
+    "properties": {
+     "amount": {
+      "title": "Amount",
+      "type": "string"
+     },
+     "company_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Null for the established brands, which share the arcade of the region",
+      "title": "Company Id"
+     },
+     "customer_id": {
+      "title": "Customer Id",
+      "type": "integer"
+     },
+     "items": {
+      "description": "Empty for the established brands: only the total is recorded",
+      "items": {
+       "$ref": "#/components/schemas/PurchaseItem"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "place": {
+      "anyOf": [
+       {
+        "description": "property:ID, supplier:ID, arcade:REGION_ID, bank or city_hall",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Null if the seller has no building left",
+      "title": "Place"
+     },
+     "tick": {
+      "description": "On the scale of current_tick: virtual hours since the start",
+      "title": "Tick",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "tick",
+     "customer_id",
+     "place",
+     "company_id",
+     "amount",
+     "items"
+    ],
+    "title": "CityPurchase",
+    "type": "object"
+   },
+   "CitySupplier": {
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "region_id": {
+      "title": "Region Id",
+      "type": "integer"
+     },
+     "resource": {
+      "title": "Resource",
+      "type": "string"
+     },
+     "sold_today": {
+      "title": "Sold Today",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "resource",
+     "region_id",
+     "sold_today"
+    ],
+    "title": "CitySupplier",
     "type": "object"
    },
    "CompanyDetail": {
@@ -2659,6 +3465,35 @@
     "title": "MemoryOut",
     "type": "object"
    },
+   "MoodEvent": {
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "tick": {
+      "description": "On the scale of current_tick: virtual hours since the start",
+      "title": "Tick",
+      "type": "integer"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "tick",
+     "kind",
+     "title"
+    ],
+    "title": "MoodEvent",
+    "type": "object"
+   },
    "NewsOut": {
     "properties": {
      "author": {
@@ -3005,6 +3840,29 @@
     "title": "ProviderUsage",
     "type": "object"
    },
+   "PurchaseItem": {
+    "properties": {
+     "product": {
+      "title": "Product",
+      "type": "string"
+     },
+     "product_id": {
+      "title": "Product Id",
+      "type": "integer"
+     },
+     "quantity": {
+      "title": "Quantity",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "product_id",
+     "product",
+     "quantity"
+    ],
+    "title": "PurchaseItem",
+    "type": "object"
+   },
    "Ref": {
     "properties": {
      "id": {
@@ -3189,6 +4047,133 @@
      "confirm"
     ],
     "title": "ResetIn",
+    "type": "object"
+   },
+   "Resident": {
+    "properties": {
+     "company_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Company Id"
+     },
+     "employer": {
+      "anyOf": [
+       {
+        "enum": [
+         "company",
+         "general",
+         "government"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "general: the established brands",
+      "title": "Employer"
+     },
+     "id": {
+      "description": "The customer id",
+      "title": "Id",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "region_id": {
+      "title": "Region Id",
+      "type": "integer"
+     },
+     "role": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Role"
+     },
+     "salary": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Salary"
+     },
+     "segment": {
+      "title": "Segment",
+      "type": "string"
+     },
+     "shift_end": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Shift End"
+     },
+     "shift_start": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Hour of the day",
+      "title": "Shift Start"
+     },
+     "shopping_hour": {
+      "title": "Shopping Hour",
+      "type": "integer"
+     },
+     "workplace": {
+      "anyOf": [
+       {
+        "description": "property:ID, supplier:ID, arcade:REGION_ID, bank or city_hall",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Null without a job, or if the employer has no building",
+      "title": "Workplace"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "segment",
+     "region_id",
+     "employer",
+     "company_id",
+     "role",
+     "salary",
+     "workplace",
+     "shift_start",
+     "shift_end",
+     "shopping_hour"
+    ],
+    "title": "Resident",
     "type": "object"
    },
    "ResourceOut": {
@@ -3739,6 +4724,84 @@
      "type"
     ],
     "title": "ValidationError",
+    "type": "object"
+   },
+   "Visit": {
+    "properties": {
+     "end_tick": {
+      "description": "On the scale of current_tick: virtual hours since the start",
+      "title": "End Tick",
+      "type": "integer"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "other_ceo_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The host of a meeting, who is there too. Their own list does not repeat it",
+      "title": "Other Ceo Id"
+     },
+     "outcome": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What the simulation did, null until the visit is completed",
+      "title": "Outcome"
+     },
+     "place": {
+      "description": "property:ID, supplier:ID, arcade:REGION_ID, bank or city_hall",
+      "title": "Place",
+      "type": "string"
+     },
+     "purpose": {
+      "title": "Purpose",
+      "type": "string"
+     },
+     "start_tick": {
+      "description": "On the scale of current_tick: virtual hours since the start",
+      "title": "Start Tick",
+      "type": "integer"
+     },
+     "status": {
+      "enum": [
+       "planned",
+       "under_way",
+       "completed",
+       "cancelled"
+      ],
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "place",
+     "start_tick",
+     "end_tick",
+     "purpose",
+     "status",
+     "outcome",
+     "other_ceo_id"
+    ],
+    "title": "Visit",
     "type": "object"
    },
    "WorldOut": {
@@ -4333,6 +5396,53 @@
     "summary": "Get Memory",
     "tags": [
      "ceos"
+    ]
+   }
+  },
+  "/api/city": {
+   "get": {
+    "operationId": "get_city_api_city_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CityOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Get City",
+    "tags": [
+     "city"
+    ]
+   }
+  },
+  "/api/city/residents": {
+   "get": {
+    "description": "Every simulated person, with their job. Nobody's position is recorded: the shifts are fixed rules per kind of work.",
+    "operationId": "get_residents_api_city_residents_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/Resident"
+         },
+         "title": "Response Get Residents Api City Residents Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Get Residents",
+    "tags": [
+     "city"
     ]
    }
   },

@@ -20,6 +20,7 @@ from ..models import (
     Property,
     Proposal,
     Transaction,
+    Visit,
 )
 from ..money import ZERO, money
 from . import closing, credit, labour, statements
@@ -109,6 +110,7 @@ def build_report(ctx: Context, company: Company, public: dict[str, Any]) -> dict
             for p in ctx.partnerships if company.id in (p.company_a_id, p.company_b_id)
             for other in [p.company_b_id if p.company_a_id == company.id else p.company_a_id]
         ],
+        "visits": _visits(ctx, company),
         **_proposals(ctx, company, names),
         "public": own_public,
         "costs": {
@@ -116,6 +118,15 @@ def build_report(ctx: Context, company: Company, public: dict[str, Any]) -> dict
             "hiring_fee": str(labour.HIRING_FEE), "new_market_fee": str(NEW_MARKET_FEE),
         },
     }
+
+
+def _visits(ctx: Context, company: Company) -> list[dict[str, Any]]:
+    """What the CEO saw and heard outside the company in the last week."""
+    rows = ctx.session.scalars(
+        select(Visit).where(Visit.company_id == company.id, Visit.day >= ctx.day - 7, Visit.status == "completed",
+                            Visit.kind.in_(["supplier", "meeting", "observe", "look"])).order_by(Visit.id)
+    )
+    return [{"day": v.day, "kind": v.kind, "purpose": v.purpose, "outcome": v.outcome} for v in rows]
 
 
 def _history(ctx: Context, company: Company) -> list[dict[str, Any]]:

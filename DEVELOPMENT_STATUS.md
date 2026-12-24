@@ -6,6 +6,21 @@ Last updated: 24 December 2026, version 0.2.0.
 it for 100 virtual days; longer runs come next. The part of generation 4 that calls Claude is built and tested against a
 stand-in, but **has never run against the real API**, because no key was available.
 
+**Generation 10 (the living 3D world) is being built**, in the steps of [docs/WORLD_3D.md](docs/WORLD_3D.md).
+
+| Step | State |
+|---|---|
+| 10A Foundation, 10B Buildings and districts | criteria met; covered by tests on cities of 60, 600 and 4,000 residents |
+| 10C Characters, 10D Following a CEO | work in the running app: list, panel and link start following; close and cinematic camera |
+| 10E Autonomous activities | trips, meetings and their outcomes come from `visits`; vans from booked purchases |
+| 10F Living city | day and night, traffic, smoke, deliveries, purchases and events follow the simulation |
+| 10G Optimisation and polish | draw calls (250) and triangles (2.2 million) stay under the limits; memory was level while 5 virtual days ran in 3 minutes. The frame rate has only been seen without a graphics card, and a run of hours is still to do |
+
+| Check of the visits | Result |
+|---|---|
+| 60 virtual days, seeds 11, 12 and 13 | books reconciled; 10, 12 and 11 companies left; about 1,000 visits each; no decision or visit left open |
+| A world of the previous version, upgraded at noon on day 11 and continued for 16 days | books reconciled; visits began the next morning |
+
 ## Works and is tested
 
 * A world of 12 companies, 600 residents, 5 regions and 10 markets, that runs without a person and survives crashes.

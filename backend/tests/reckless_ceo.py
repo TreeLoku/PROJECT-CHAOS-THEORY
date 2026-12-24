@@ -55,6 +55,7 @@ def choose(rng, report: dict) -> list[dict]:
         {"type": "propose_partnership", "company_id": rng.choice(rivals), "kind": rng.choice(["co_marketing", "joint_procurement"])},
         {"type": "propose_investment", "company_id": rng.choice(rivals), "amount": amount},
         {"type": "propose_acquisition", "company_id": rng.choice(rivals), "amount": amount},
+        {"type": "visit_business", "company_id": rng.choice(rivals), "purpose": rng.choice(["observe", "network"])},
         {"type": "pay_dividend", "amount": amount},
         rng.choice(HOSTILE),
     ]

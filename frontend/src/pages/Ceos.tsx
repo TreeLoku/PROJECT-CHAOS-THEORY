@@ -1,7 +1,7 @@
 import type { Schema } from "../api/client.ts";
 import { useApi } from "../api/hooks.ts";
 import { count, decimal, euros } from "../lib/format.ts";
-import { CeoLink, CompanyLink, Meter, Signed, Status } from "../ui/bits.tsx";
+import { CeoLink, CompanyLink, Meter, Signed, Status, WorldLink } from "../ui/bits.tsx";
 import { Empty, Loaded, Page, Pane, Panes } from "../ui/layout.tsx";
 import { Table, type Column } from "../ui/table.tsx";
 
@@ -67,7 +67,8 @@ function Profile({ ceo }: { ceo: Row }) {
         <CeoLink ceo={ceo} />
       </h3>
       <p className="text-sm text-muted sm:hidden">{ceo.archetype}</p>
-      <p className="mt-1 mb-4 max-w-prose">{ceo.personality}</p>
+      <p className="mt-1 max-w-prose">{ceo.personality}</p>
+      <p className="mt-1 mb-4 text-sm"><WorldLink show="ceo" id={ceo.id} /></p>
       <div className="mt-auto">
         <CompanyState company={ceo.company} />
       </div>
