@@ -64,7 +64,7 @@ def process_purchases(ctx: Context) -> None:
         if p.company_id in live:
             for region_id in ctx.company_regions[p.company_id]:
                 shelves[p.market_id, region_id].append(p)
-    remaining = {p.id: ctx.stock(p.company_id, product_id=p.id).quantity for p in ctx.products.values()}
+    remaining: dict[int, int] = {p.id: ctx.stock(p.company_id, product_id=p.id).quantity for p in ctx.products.values()}
     baskets: dict[int, list[tuple[Customer, int, Decimal]]] = defaultdict(list)
     incumbent: list[tuple[Customer, Decimal]] = []
     incumbent_by_market: dict[int, Decimal] = defaultdict(lambda: ZERO)
@@ -72,9 +72,9 @@ def process_purchases(ctx: Context) -> None:
     for customer in customers:
         cash = ctx.ledger.cash(customer.entity_id)
         budget = min(customer.budget_today, cash)
-        essentials = money(budget * Decimal(str(ESSENTIALS_SHARE)))
-        spent_with_incumbents = essentials
-        left = cash - essentials
+        essentials: Decimal = money(budget * Decimal(str(ESSENTIALS_SHARE)))
+        spent_with_incumbents: Decimal = essentials
+        left: Decimal = cash - essentials
         for market in ctx.markets.values():
             wallet = float(budget) * (1 - ESSENTIALS_SHARE) * market.budget_weight * market.demand_index
             wallet *= customer.preferences.get(market.key, 1.0)
@@ -89,7 +89,7 @@ def process_purchases(ctx: Context) -> None:
                     if pick < 0:
                         choice = p
                         break
-                price = choice.price if choice else money(float(market.reference_price) * level)
+                price: Decimal = choice.price if choice else money(float(market.reference_price) * level)
                 wanted = wallet / float(price)
                 quantity = min(MAX_UNITS, int(wanted) + (1 if rng.random() < wanted % 1 else 0))
                 if choice is None or remaining[choice.id] >= max(quantity, 1):
@@ -100,7 +100,7 @@ def process_purchases(ctx: Context) -> None:
             quantity = min(quantity, int(left / price))
             if quantity <= 0:
                 continue
-            cost = price * quantity
+            cost: Decimal = money(price * quantity)
             left -= cost
             if choice is None:
                 spent_with_incumbents += cost
@@ -115,8 +115,8 @@ def process_purchases(ctx: Context) -> None:
     for product_id, basket in sorted(baskets.items()):
         _record_sales(ctx, ctx.products[product_id], live[ctx.products[product_id].company_id], basket)
     if incumbent:
-        total = sum((a for _, a in incumbent), ZERO)
-        lines = [Line(ctx.general, "cash", total), Line(ctx.general, "revenue", -total)]
+        turnover = sum((a for _, a in incumbent), ZERO)
+        lines = [Line(ctx.general, "cash", turnover), Line(ctx.general, "revenue", -turnover)]
         for customer, amount in incumbent:
             lines += [Line(customer.entity_id, "consumption", amount), Line(customer.entity_id, "cash", -amount)]
         ctx.ledger.post(

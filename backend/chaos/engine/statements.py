@@ -35,6 +35,7 @@ def close_markets(ctx: Context) -> None:
     ).all()
     by_market: dict[int, list[tuple[int, Decimal, int]]] = defaultdict(list)
     for market_id, entity, amount, units in sales:
+        assert market_id is not None and units is not None  # sales always carry both
         by_market[market_id].append((entity, amount, int(units)))
     rows = ctx.session.scalars(select(MarketPrice).where(MarketPrice.world_id == ctx.world.id, MarketPrice.day == ctx.day))
     for row in rows:
@@ -42,8 +43,8 @@ def close_markets(ctx: Context) -> None:
         row.company_revenue = sum((a for _, a, _ in sold), ZERO)
         row.units_sold = sum(u for _, _, u in sold)
         incumbent_price = money(float(market.reference_price) * ctx.world.price_level)
-        units = row.units_sold + row.incumbent_revenue / incumbent_price
-        row.average_price = money((row.company_revenue + row.incumbent_revenue) / units) if units else incumbent_price
+        traded = row.units_sold + row.incumbent_revenue / incumbent_price
+        row.average_price = money((row.company_revenue + row.incumbent_revenue) / traded) if traded else incumbent_price
         row.products_offered = sum(1 for p in ctx.products.values() if p.market_id == market.id and p.status == "active")
         if row.company_revenue:
             row.concentration = round(sum(float(a / row.company_revenue) ** 2 for _, a, _ in sold), 4)
@@ -62,7 +63,7 @@ def close_finances(ctx: Context) -> dict[int, CompanyFinance]:
     ):
         movements[entity][code] = net
     units = {
-        entity: int(n) for entity, n in ctx.session.execute(
+        entity: int(n or 0) for entity, n in ctx.session.execute(
             select(Transaction.payee_entity_id, func.sum(Transaction.quantity))
             .where(Transaction.world_id == ctx.world.id, Transaction.day == ctx.day, Transaction.kind == "sale")
             .group_by(Transaction.payee_entity_id)
@@ -115,15 +116,16 @@ def _market_shares(ctx: Context) -> dict[int, float]:
         .where(Transaction.world_id == ctx.world.id, Transaction.day == ctx.day, Transaction.kind == "sale")
         .group_by(Transaction.payee_entity_id, Transaction.market_id)
     ):
+        assert market_id is not None
         own[entity] += amount
         arena[entity] += totals.get(market_id, ZERO)
     return {e: float(a / arena[e]) for e, a in own.items() if arena[e]}
 
 
 def value_company(ctx: Context, company: Company, today: CompanyFinance) -> Decimal:
-    """Net assets, plus thirty days of recent average profit, plus a brand premium on recent sales."""
+    """Net assets, plus thirty days of recent average operating profit (one-off gains excluded), plus a brand premium on recent sales."""
     profit, revenue = ctx.session.execute(
-        select(func.avg(CompanyFinance.net_profit), func.avg(CompanyFinance.revenue)).where(
+        select(func.avg(CompanyFinance.net_profit - CompanyFinance.other_income), func.avg(CompanyFinance.revenue)).where(
             CompanyFinance.company_id == company.id, CompanyFinance.day > ctx.day - 14
         )
     ).one()

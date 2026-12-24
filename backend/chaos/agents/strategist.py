@@ -1,0 +1,670 @@
+"""The offline strategist: plays any CEO without a model, deterministically.
+
+It sees only the brief (the company report, the persona, its memory and recent decisions), like the Claude provider.
+The same brief always gives the same decision. Database ids never influence a choice, only names do, so two
+databases with the same seed play the same game.
+
+Each `_plan_*` method looks at one responsibility and proposes actions with a priority. `decide` keeps the most
+important ones. Money is earmarked in a wallet as actions are proposed, so a plan never spends the same credit twice.
+Estimates here are the CEO's guesswork; only the engine decides what really happens.
+"""
+
+import hashlib
+import math
+from collections.abc import Iterable, Mapping
+from typing import Any
+
+from ..rng import rng_for
+from .brief import Brief, PastAction
+from .schemas import MAX_ACTIONS
+from .styles import NEW_MARKETS, PRODUCT_NAMES, TIER_WORDS, style_of
+
+# What a CEO knows about the tiers: list price, labour and materials against the standard version.
+TIER_PRICE = {"economy": 0.80, "standard": 1.0, "premium": 1.32}
+TIER_LABOUR = {"economy": 0.80, "standard": 1.0, "premium": 1.30}
+TIER_MATERIAL = {"economy": 0.80, "standard": 1.0, "premium": 1.35}
+SHIFT = 8  # hours
+HOUSEHOLD_SPENDING = 28_000.0  # rough daily spending in all categories, used until real sales are published
+
+
+def num(value: Any, default: float = 0.0) -> float:
+    try:
+        result = float(value)
+    except (TypeError, ValueError):
+        return default
+    return result if math.isfinite(result) else default
+
+
+def ncr(value: float) -> str:
+    return f"{max(value, 0.01):.2f}"
+
+
+def stable(text: str, modulo: int) -> int:
+    """A number that depends only on the text, to spread CEOs over the calendar."""
+    return int.from_bytes(hashlib.sha256(text.encode()).digest()[:4], "big") % modulo
+
+
+class Strategist:
+    def __init__(self, brief: Brief):
+        self.brief, self.day, self.who = brief, brief.day, brief.persona
+        self.style = style_of(self.who)
+        self.rng = rng_for(brief.seed, "strategist", brief.day, self.who.name)
+        r = brief.report
+        self.company, self.finance = r["company"], r["finance"]
+        self.products = sorted(r.get("products", []), key=lambda p: p["name"])
+        self.ops, self.public, self.costs = r.get("operations", {}), r["public"], r.get("costs", {})
+        self.economy = self.public["economy"]
+        self.markets = {m["key"]: m for m in self.public["markets"]}
+        self.regions = {x["key"]: x for x in self.public["regions"]}
+        self.rivals = sorted(self.public.get("competitors", []), key=lambda c: c["name"])
+        self.level = num(self.economy.get("price_level"), 1.0)
+        self.tax = 1 + num(self.economy.get("sales_tax_rate"), 0.08)
+
+        self.history = self.finance.get("history", [])
+        self.week = self.history[-7:]
+        self.profit = self._average("net_profit")
+        self.revenue = self._average("revenue")
+        self.fixed = max(num(self.finance.get("daily_fixed_costs")), 25.0)
+        self.dues = num(self.finance.get("unpaid_obligations")) + num(self.finance.get("tax_due"))
+        self.cash = num(self.finance.get("cash"))
+        self.reserve = self.style.reserve_days * self.fixed + self.dues
+        self.wallet = self.cash - self.reserve
+        self.hours = num(self.ops.get("labour_hours_available"), SHIFT)
+        self.staff = {s["role"]: s for s in self.ops.get("staff", [])}
+        self.targets = {p["id"]: int(p.get("production_target", 0)) for p in self.products}
+        self.plans: list[tuple[float, int, dict[str, Any], str, str]] = []
+
+    # --- helpers ---------------------------------------------------------------------------------------------
+
+    def _average(self, key: str) -> float:
+        return sum(num(d.get(key)) for d in self.week) / len(self.week) if self.week else 0.0
+
+    def add(self, priority: float, kind: str, why: str, topic: str, /, **fields: Any) -> None:
+        self.plans.append((priority, len(self.plans), {"type": kind, **fields}, why, topic))
+
+    def spend(self, amount: float) -> bool:
+        if amount > self.wallet:
+            return False
+        self.wallet -= amount
+        return True
+
+    def recent(self, kind: str, days: int, /, **match: Any) -> PastAction | None:
+        """The latest action of this kind within `days`, whatever became of it."""
+        for decision in reversed(self.brief.decisions):
+            if decision.day < self.day - days:
+                break
+            for action in decision.actions:
+                if action.type == kind and all(action.parameters.get(k) == v for k, v in match.items()):
+                    return action
+        return None
+
+    def every(self, days: int, purpose: str) -> bool:
+        return self.day % days == stable(self.who.name + purpose, days)
+
+    def tendency(self, name: str) -> float:
+        return self.who.tendency(name)
+
+    def rivals_in(self, market: str) -> list[Mapping[str, Any]]:
+        return [p for p in self.public.get("competitor_products", []) if p["market"] == market]
+
+    @property
+    def healthy(self) -> bool:
+        return self.company["status"] == "active" and not self.dues and self.cash > self.reserve
+
+    # --- estimates -------------------------------------------------------------------------------------------
+
+    def fair_price(self, market: Mapping[str, Any], tier: str) -> float:
+        return num(market["reference_price"]) * self.level * TIER_PRICE[tier]
+
+    def floor_price(self, market: Mapping[str, Any], tier: str) -> float:
+        """Below this a unit does not pay for its materials and the hours that go into it."""
+        hourly = num(self.economy.get("average_salary"), 80.0) / SHIFT
+        cost = self.material_cost(market) * TIER_MATERIAL[tier] + 0.75 * hourly * self.labour(market) * TIER_LABOUR[tier]
+        return cost * self.tax * 1.03
+
+    def material_cost(self, market: Mapping[str, Any]) -> float:
+        return num(market.get("unit_material_cost"))
+
+    def labour(self, market: Mapping[str, Any]) -> float:
+        return max(num(market.get("labour_hours")), 0.05)
+
+    def hourly_margin(self, market: Mapping[str, Any], tier: str, price: float | None = None) -> float:
+        price = price if price is not None else self.fair_price(market, tier) * self.style.price
+        return (price / self.tax - self.material_cost(market) * TIER_MATERIAL[tier]) / (self.labour(market) * TIER_LABOUR[tier])
+
+    def market_spending(self, market: Mapping[str, Any]) -> float:
+        actual = num(market.get("company_revenue_yesterday")) + num(market.get("incumbent_revenue_yesterday"))
+        return actual or HOUSEHOLD_SPENDING * num(market["budget_weight"]) * num(market.get("demand_index"), 1.0)
+
+    def reach(self) -> float:
+        """Share of the population in the regions this company sells in."""
+        return sum(num(self.regions[k]["population_share"]) for k in self.company.get("regions", []) if k in self.regions) or 0.2
+
+    def expected_sales(self, p: Mapping[str, Any]) -> float:
+        """Units a day this product could sell, from its own record."""
+        age = max(self.day - int(p.get("launched_day", self.day)), 1)
+        week = num(p.get("sold_last_7_days")) / min(age, 7)
+        yesterday = num(p.get("sold_yesterday")) + 0.6 * num(p.get("unmet_demand_yesterday"))
+        return 0.5 * week + 0.5 * yesterday
+
+    # --- founding --------------------------------------------------------------------------------------------
+
+    def rank_markets(self) -> list[tuple[float, str]]:
+        """Every market with this CEO's opinion of it, best first."""
+        s = self.style
+        margins = {k: self.hourly_margin(m, s.tiers[0]) for k, m in self.markets.items()}
+        best_margin = max(max(margins.values()), 1.0)
+        best_size = max(self.market_spending(m) for m in self.markets.values()) or 1.0
+        scores = []
+        for key, m in self.markets.items():
+            size = math.sqrt(self.market_spending(m) / best_size)
+            opened = int(m.get("opened_day", 0) or 0) > 0
+            # Before anyone has opened, the biggest markets are where rivals are likely to go.
+            crowd = len({p["company_name"] for p in self.rivals_in(key)}) / 4 if self.public.get("competitor_products") else 0.9 * size
+            unit_cost = self.material_cost(m) * TIER_MATERIAL[s.tiers[0]]
+            lumpy = unit_cost / max(self.cash, 1000.0) * 20 * (1.3 - self.who.risk_tolerance / 100)
+            score = (
+                s.size * size + s.margin * margins[key] / best_margin + s.crowd * min(crowd, 1.5)
+                + s.heat * (num(m.get("demand_index"), 1.0) - 1) + s.novelty * (0.6 * (1 - size) + (0.5 if opened else 0.0))
+                + (0.3 if key in s.knows else 0.0) + 0.8 * self.who.market_experience(key) - lumpy
+                + self.rng.gauss(0, 0.05 + 0.13 * self.who.risk_tolerance / 100)
+            )
+            scores.append((score, key))
+        return sorted(scores, reverse=True)
+
+    def _plan_founding(self) -> None:
+        market = self.rank_markets()[0][1]
+        frugal = self.who.financial_discipline / 100
+        region = max(
+            self.regions.values(),
+            key=lambda x: num(x["population_share"]) * num(x["income_index"]) ** (1.5 if "premium" in self.style.tiers else 0.5)
+            / num(x["rent_index"], 1.0) ** (0.2 + 0.6 * frugal) * self.rng.uniform(0.75, 1.25),
+        )
+        taken = {c["name"] for c in self.rivals}
+        names = [n for n in self.style.brands if n not in taken] or [f"{self.who.name} & Company"]
+        label = self.markets[market]["name"].lower()
+        self.add(
+            100, "establish_company", f"{region['city']} is the right place to start and {label} the right market to start in.",
+            "found_company", name=self.rng.choice(names), mission=f"{self.who.ambition} {self.style.voice}".strip(),
+            home_region=region["key"], focus_market=market,
+        )
+        self.company = {**self.company, "home_region": region["key"], "regions": [region["key"]], "focus_market": market}
+        self._launch(market, 99)
+        budget = 150 + 900 * self.style.marketing * (0.5 + self.tendency("marketing_intensity"))
+        if self.spend(budget):
+            self.add(80, "launch_marketing", "Nobody knows us yet, so we introduce ourselves.", "growth",
+                     amount=ncr(budget), message=self._slogan(market))
+
+    # --- products --------------------------------------------------------------------------------------------
+
+    def _choose_tier(self, market: str) -> str:
+        """The favourite tier, unless this CEO already sells it there or enjoys variety."""
+        have = {p["tier"] for p in self.products if p["market"] == market}
+        options = [t for t in self.style.tiers if t not in have] or list(self.style.tiers)
+        quality = self.tendency("quality_focus")
+        if len(options) > 1 and self.rng.random() < 0.15 + 0.3 * abs(quality - 0.5):
+            return max(options, key=lambda t: TIER_PRICE[t]) if quality > 0.5 else min(options, key=lambda t: TIER_PRICE[t])
+        return options[0]
+
+    def _product_name(self, market: str, tier: str) -> str:
+        used = {p["name"] for p in self.products} | {p["name"] for p in self.public.get("competitor_products", [])}
+        nouns = PRODUCT_NAMES.get(market) or (self.markets[market]["name"],)
+        names = [f"{w} {n}" for w in TIER_WORDS[tier] for n in nouns]
+        free = [n for n in names if n not in used]
+        return self.rng.choice(free) if free else f"{self.rng.choice(names)} {self.day}"
+
+    def _slogan(self, market: str) -> str:
+        label = self.markets[market]["name"].lower() if market in self.markets else "what we make"
+        return self.rng.choice([f"{self.style.voice} Discover our {label}.", f"{label.capitalize()} worth talking about.",
+                                f"Made in Novara: {label} you can count on."])
+
+    def _launch(self, market: str, priority: float) -> bool:
+        tier = self._choose_tier(market)
+        m = self.markets[market]
+        fee = num(self.costs.get("launch", {}).get(tier), {"economy": 300, "standard": 700, "premium": 1500}[tier])
+        price = max(self.fair_price(m, tier) * self.list_price_factor(), self.floor_price(m, tier))
+        hours = self.labour(m) * TIER_LABOUR[tier]
+        demand = 0.13 * self.market_spending(m) * self.reach() / price
+        spare = max(self.hours - self._hours_needed(), SHIFT * 0.5)
+        units = max(1, round(min(demand, 1.2 * spare / hours)))
+        materials = self.material_cost(m) * TIER_MATERIAL[tier]
+        if materials:
+            units = max(1, min(units, int(0.35 * max(self.wallet - fee, 0) / materials)))
+        if not self.spend(fee + units * materials):
+            return False
+        label = m["name"].lower()
+        self.add(
+            priority, "create_product",
+            f"A {tier} {label} product at {price:.2f} NCR should earn about {self.hourly_margin(m, tier, price):.0f} NCR per hour of work.",
+            "launch_product", name=self._product_name(market, tier), description=f"{tier.capitalize()} {label} from {self.who.name}.",
+            market=market, tier=tier, target_price=ncr(price), units_per_day=units,
+        )
+        return True
+
+    def list_price_factor(self) -> float:
+        """The habitual price position, moved by what experience taught about aggressive pricing."""
+        return self.style.price * (1.06 - 0.12 * self.tendency("price_aggression"))
+
+    def _hours_needed(self) -> float:
+        return sum(self.targets.get(p["id"], 0) * num(p.get("labour_hours_per_unit"), 1.0) for p in self.products)
+
+    def _plan_products(self) -> None:
+        s = self.style
+        failing = [p for p in self.products if self._is_failing(p)]
+        newest = max((int(p.get("launched_day", 0)) for p in self.products), default=-99)
+        gap = s.launch_gap * (1.4 - 0.8 * self.tendency("expansion_appetite"))
+        growing = len(self.products) < s.max_products and self.day - newest >= gap and self.healthy
+        settled = self.profit > 0 or s.launch_gap <= 9
+        if not self.products or (failing and len(failing) == len(self.products)) or (growing and settled):
+            present = {p["market"] for p in self.products}
+            for _, key in self.rank_markets()[:3]:
+                blocked = any(p["market"] == key for p in failing) or sum(p["market"] == key for p in self.products) >= 2
+                if blocked or not self._launch(key, 95 if not self.products else 55):
+                    continue
+                if key not in present and self.products:
+                    self.add(20, "set_strategy", f"We are moving into {self.markets[key]['name'].lower()}.", "strategy_change",
+                             strategy=f"{self.who.business_strategy} Now also building a position in {self.markets[key]['name'].lower()}.",
+                             goals=[self.who.ambition, f"Reach a real share of {self.markets[key]['name'].lower()}"], focus_market=key)
+                break
+        launching = any(a["type"] == "create_product" for _, _, a, _, _ in self.plans)
+        for p in failing:
+            if len(self.products) > 1 or launching:
+                self.targets[p["id"]] = 0
+                self.add(60, "discontinue_product", f"{p['name']} is not earning its place.", "efficiency", product_id=p["id"])
+                break
+
+    def _is_failing(self, p: Mapping[str, Any]) -> bool:
+        age = self.day - int(p.get("launched_day", self.day))
+        if age < self.style.patience:
+            return False
+        margin = num(p.get("revenue_last_7_days")) / 7 - num(p.get("sold_last_7_days")) / 7 * num(p.get("unit_material_cost"))
+        return margin < 0.12 * self.fixed / max(len(self.products), 1) or (self.profit < 0 and margin < 0.3 * self.fixed)
+
+    def _plan_pricing(self) -> None:
+        s, aggression = self.style, self.tendency("price_aggression")
+        for p in self.products:
+            m = self.markets.get(p["market"])
+            if not m or self.day - int(p.get("launched_day", 0)) < 2 or self.recent("set_price", 2, product_id=p["id"]):
+                continue
+            price, tier = num(p["price"]), p["tier"]
+            floor = self.floor_price(m, tier)
+            sold, unmet, stock = (num(p.get(k)) for k in ("sold_yesterday", "unmet_demand_yesterday", "stock"))
+            made = num(p.get("produced_yesterday"))
+            cover = stock / max(self.expected_sales(p), 0.3)
+            fair = self.fair_price(m, tier)
+            target, why = price, ""
+            cheapest = min((num(x["price"]) for x in self.rivals_in(p["market"]) if x["tier"] == tier), default=None)
+            if price < floor:
+                target, why = floor, f"{p['name']} sells below what it costs to make."
+            elif unmet > 0.2 * (sold + 1) and price < 1.45 * fair:
+                target, why = price * (1.02 + 0.05 * (1 - aggression)), f"{p['name']} sells out, so it can carry a higher price."
+            elif s.undercut and cheapest and 0.75 * price < cheapest < price:
+                target, why = cheapest * 0.98, f"A rival sells {m['name'].lower()} for {cheapest:.2f} NCR. We go lower."
+            elif (cover > 3 and stock > 3) or (m.get("perishable") and made >= 4 and sold < 0.55 * made):
+                target, why = price * (0.97 - 0.05 * aggression), f"{p['name']} is not moving fast enough at {price:.2f} NCR."
+            elif price > 1.5 * fair or price < 0.72 * fair:
+                target, why = (price + fair * s.price) / 2, f"{p['name']} has drifted away from the market."
+            target = max(target, floor)
+            if why and abs(target / price - 1) >= 0.01:
+                self.add(50 + 20 * abs(target / price - 1), "set_price", why, "pricing", product_id=p["id"], price=ncr(target))
+
+    def _plan_production(self) -> None:
+        for p in self.products:
+            m = self.markets.get(p["market"])
+            if not m or (self.targets.get(p["id"]) == 0 and p.get("production_target")):
+                continue  # being discontinued
+            current = int(p.get("production_target", 0))
+            if self.day - int(p.get("launched_day", 0)) < 2:
+                continue
+            sales = self.expected_sales(p)
+            cover = num(p.get("stock")) / max(sales, 0.3)
+            goal = sales * (1 + self.style.slack) + (0.5 if sales else 0.0)
+            if not m.get("perishable") and cover > 2.5:
+                goal = sales * 0.6
+            goal = max(1, math.ceil(min(goal, current * 1.8 + 3)))
+            self.targets[p["id"]] = goal
+            if abs(goal - current) > max(1.0, 0.12 * current):
+                word = "more" if goal > current else "less"
+                self.add(48 + min(20.0, 10 * abs(goal / max(current, 1) - 1)), "set_production",
+                         f"Customers want about {sales:.0f} {p['name']} a day, so we make {word}.", "efficiency",
+                         product_id=p["id"], units_per_day=goal)
+
+    # --- people and premises ---------------------------------------------------------------------------------
+
+    def _plan_staff(self) -> None:
+        production = int(self.staff.get("production", {}).get("count", 0))
+        headcount = int(self.ops.get("headcount", 0))
+        capacity = int(self.ops.get("headcount_capacity", 0))
+        needed, available = self._hours_needed(), self.hours
+        best = max((self._worth_per_hour(p) for p in self.products), default=0.0)
+        labour = self.public.get("labour", {})
+        salary = num(labour.get("median_expectation"), 80.0) * self.style.salary
+        deficit = needed - available
+        if deficit > 0.35 * SHIFT and best * SHIFT * 0.9 > salary and int(labour.get("unemployed", 1)) > 0:
+            appetite = 0.5 + self.tendency("expansion_appetite")
+            count = min(math.ceil(deficit / SHIFT * min(appetite, 1.0)), 2 + round(6 * appetite))
+            fee = num(self.costs.get("hiring_fee"))
+            affordable = int(self.wallet / (salary * 7 + fee)) if self.wallet > 0 else 0
+            count = min(count, affordable)
+            if count > capacity - headcount:
+                count = max(self._lease_for(headcount + count - capacity, count), min(count, capacity - headcount))
+            if count > 0:
+                self.wallet -= count * (salary * 7 + fee)
+                self.add(65, "hire", f"We are short of {deficit:.0f} hours a day, and an hour of work earns about {best:.0f} NCR.", "growth",
+                         role="production", count=min(count, 25), daily_salary=ncr(salary))
+        elif production and available - needed > 1.25 * SHIFT and not self.recent("hire", 4):
+            count = max(1, int((available - needed) / SHIFT * 0.6))
+            self.add(58, "dismiss", f"{available - needed:.0f} paid hours a day have no work.", "efficiency",
+                     role="production", count=min(count, production))
+        elif self.style.salary > 1.08 and self.healthy and headcount and self.profit > 0.3 * self.fixed and self.every(21, "raise"):
+            self.add(15, "adjust_salaries", "Good people should share in a good month.", "growth", percent=3.0)
+        self._drop_spare_lease(headcount, capacity)
+
+    def _worth_per_hour(self, p: Mapping[str, Any]) -> float:
+        return (num(p["price"]) / self.tax - num(p.get("unit_material_cost"))) / max(num(p.get("labour_hours_per_unit")), 0.05)
+
+    def _lease_for(self, places: int, wanted: int) -> int:
+        """Lease the smallest premises that fit. Returns how many people can then be hired."""
+        home = self.company.get("home_region")
+        offers = [v for v in self.public.get("vacant_properties", []) if v["region"] == home and v["kind"] != "outlet"]
+        for v in sorted(offers, key=lambda v: num(v["lowest_rent"])):
+            if int(v["capacity"]) >= places and self.spend(num(v["lowest_rent"]) * 8):
+                self.add(66, "lease_property", f"The team no longer fits. A {v['kind']} gives us room for {v['capacity']} more.", "growth",
+                         kind=v["kind"])
+                return wanted
+        return 0
+
+    def _drop_spare_lease(self, headcount: int, capacity: int) -> None:
+        leases = [x for x in self.ops.get("leases", []) if x["kind"] != "outlet"]
+        if len(leases) < 2 or self.recent("lease_property", 6):
+            return
+        for lease in sorted(leases, key=lambda x: -num(x["daily_rent"])):
+            if capacity - int(lease["capacity"]) >= headcount + 2:
+                self.add(40, "end_lease", "We are paying rent for empty rooms.", "efficiency", property_id=lease["id"])
+                return
+
+    # --- growth ----------------------------------------------------------------------------------------------
+
+    def _gross_profit(self) -> float:
+        return sum(num(p.get("revenue_last_7_days")) - num(p.get("sold_last_7_days")) * num(p.get("unit_material_cost")) for p in self.products) / 7
+
+    def _plan_marketing(self) -> None:
+        awareness = num(self.company.get("awareness"))
+        intensity = self.style.marketing * (0.4 + 1.2 * self.tendency("marketing_intensity"))
+        goal = self.style.awareness_goal
+        if not self.products or awareness >= goal or not self.every(2, "ads"):
+            return
+        budget = 0.35 * intensity * max(self._gross_profit(), 0) * 2
+        if self.day - int(self.company.get("founded_day") or 0) < 25 or awareness < 0.4 * goal:
+            budget = max(budget, 0.04 * intensity * max(self.wallet, 0))
+        # Selling out already: advertising would only send people to an empty shelf.
+        unmet = sum(num(p.get("unmet_demand_yesterday")) for p in self.products)
+        sold = sum(num(p.get("sold_yesterday")) for p in self.products)
+        if unmet > 0.5 * (sold + 1):
+            budget *= 0.25
+        if budget >= 25 and self.spend(budget):
+            self.add(45, "launch_marketing", f"Only {awareness:.0f} in 100 people know us. We want {goal:.0f}.", "growth",
+                     amount=ncr(budget), message=self._slogan(self.company.get("focus_market") or ""))
+
+    def _plan_research(self) -> None:
+        intensity = self.style.research * (0.4 + 1.2 * self.tendency("quality_focus"))
+        if not self.products or not self.every(3, "research"):
+            return
+        ceiling = 60 + 35 * intensity
+        options = [p for p in self.products if num(p["quality"]) < ceiling and self.targets.get(p["id"], 1)]
+        if not options:
+            return
+        product = max(options, key=lambda p: (num(p.get("revenue_last_7_days")) + 50) * (100 - num(p["quality"])))
+        budget = max(0.3 * intensity * max(self._gross_profit(), 0) * 3, 0.035 * intensity * max(self.wallet, 0))
+        if budget >= 40 and self.spend(budget):
+            self.add(38 + 10 * self.style.research, "invest_research", f"{product['name']} can be better than {num(product['quality']):.0f} out of 100.",
+                     "growth", product_id=product["id"], amount=ncr(budget))
+
+    def _plan_expansion(self) -> None:
+        here = set(self.company.get("regions", []))
+        if not self.healthy or self.profit <= 0 or len(here) >= self.style.regions or self.recent("expand_region", 6):
+            return
+        fee = num(self.costs.get("outlet_fee"), 500)
+        rent = {v["region"]: num(v["lowest_rent"]) for v in self.public.get("vacant_properties", []) if v["kind"] == "outlet"}
+        options = [x for k, x in self.regions.items() if k not in here and k in rent]
+        bold = 0.5 + self.tendency("expansion_appetite")
+        if not options or self.wallet < (fee + 10 * self.fixed) / bold:
+            return
+        region = max(options, key=lambda x: num(x["population_share"]) * num(x["income_index"]) / max(rent[x["key"]], 1) ** 0.3)
+        self.spend(fee + 7 * rent[region["key"]])
+        self.add(56, "expand_region", f"We are profitable at home and {region['city']} cannot buy from us yet.", "growth", region=region["key"])
+
+    def _plan_new_market(self) -> None:
+        fee = num(self.costs.get("new_market_fee"), 2500)
+        eager = self.style.novelty + self.who.innovation / 200
+        mine = {p["market"] for p in self.products}
+        pioneered = any(int(self.markets[k].get("opened_day", 0) or 0) > 0 for k in mine if k in self.markets)
+        if eager < 0.8 or self.day < 18 or not self.healthy or self.wallet < 1.8 * fee or pioneered or not self.every(5, "pioneer"):
+            return
+        taken = {m["name"].lower() for m in self.markets.values()}
+        ideas = [(k, n, d) for k in sorted(mine) for n, d in NEW_MARKETS.get(k, ()) if n.lower() not in taken]
+        if ideas:
+            self.spend(fee)
+            parent, name, text = self.rng.choice(ideas)
+            self.add(57, "open_market", f"Nobody in Novara offers {name.lower()} yet. We will be first.", "growth",
+                     name=name, description=text, parent_market=parent)
+
+    # --- procurement -----------------------------------------------------------------------------------------
+
+    def _daily_materials(self) -> dict[str, float]:
+        use: dict[str, float] = {}
+        for p in self.products:
+            m = self.markets.get(p["market"])
+            for key, units in (m or {}).get("recipe", {}).items():
+                use[key] = use.get(key, 0.0) + num(units) * TIER_MATERIAL[p["tier"]] * num(p.get("produced_yesterday"))
+        return use
+
+    def _plan_procurement(self) -> None:
+        use = self._daily_materials()
+        contracted = {c["resource"] for c in self.brief.report.get("contracts", [])}
+        for key, volume in sorted(use.items(), key=lambda x: (-x[1], x[0])):
+            if volume < 8 or key in contracted or self.style.contract < self.rng.random() * 0.8 or self.recent("negotiate_supplier", 5):
+                continue
+            offers = [s for s in self.public.get("suppliers", []) if s["resource"] == key]
+            if offers:
+                supplier = min(offers, key=lambda s: (num(s["unit_price"]), s["name"]))
+                self.add(42, "negotiate_supplier", f"We use {volume:.0f} units of {key} a day. That volume deserves a better price.", "deal",
+                         supplier_id=supplier["id"], discount_pct=round(self.style.discount_ask * self.rng.uniform(0.7, 1.1), 1),
+                         daily_volume=max(1, round(volume * 0.8)), term_days=30)
+                break
+        stock = {x["resource"]: num(x["quantity"]) for x in self.ops.get("materials", [])}
+        for r in self.public.get("resources", []):
+            price, base = num(r["price"]), num(r["base_price"]) * self.level
+            volume = use.get(r["key"], 0.0)
+            if volume >= 1 and price < 0.8 * base and stock.get(r["key"], 0) < 3 * volume and self.style.heat + self.style.contract > 0.8:
+                quantity = round(volume * 6)
+                if self.spend(quantity * price * 1.05):
+                    self.add(35, "buy_materials", f"{r['name']} is cheap this week, so we stock up.", "efficiency",
+                             resource=r["key"], quantity=quantity, max_unit_price=ncr(price * 1.1))
+                break
+
+    # --- money -----------------------------------------------------------------------------------------------
+
+    def _plan_crisis(self) -> bool:
+        """Cash is running out. Returns True when survival comes before growth."""
+        burn = -self.profit
+        runway = (self.cash - self.dues) / burn if burn > 0 else 999.0
+        if self.company["status"] != "distressed" and not (runway < 6 or self.cash < 2 * self.fixed or self.dues > self.cash):
+            return False
+        limit = num(self.finance.get("credit_limit"))
+        headcount = int(self.ops.get("headcount", 0))
+        # A business that nearly pays for itself deserves a bridge. A cautious founder cuts first.
+        viable = self._gross_profit() > 0.6 * self.fixed
+        if limit >= 200 and self.style.debt and (self.tendency("debt_appetite") > 0.35 or viable) and not self.recent("take_loan", 4):
+            amount = min(limit * (0.4 + 0.5 * self.tendency("debt_appetite")), 15 * self.fixed + self.dues)
+            self.add(90, "take_loan", f"{max(runway, 0):.0f} days of cash are left. A loan buys time to repair the business.", "crisis_response",
+                     amount=ncr(amount), term_days=45)
+        for role in ("research", "sales", "operations", "production"):
+            count = int(self.staff.get(role, {}).get("count", 0))
+            if not count or (role == "production" and viable):
+                continue
+            leaving = count if role != "production" else max(1, math.ceil(count * 0.35))
+            self.add(85, "dismiss", f"We cannot carry {headcount} salaries on this revenue.", "crisis_response", role=role, count=leaving)
+            break
+        return True
+
+    def _plan_loans(self) -> None:
+        loans = sorted(self.brief.report.get("loans", []), key=lambda x: -num(x["daily_rate"]))
+        owed = sum(num(x["outstanding"]) for x in loans)
+        if loans and self.healthy:
+            comfort = 1.2 + 2.5 * self.tendency("debt_appetite")
+            loan = loans[0]
+            if self.wallet > comfort * num(loan["outstanding"]) and self.spend(num(loan["outstanding"])):
+                self.add(37, "repay_loan", "We can afford to be free of this loan.", "finance", loan_id=loan["id"], amount=ncr(num(loan["outstanding"])))
+                return
+        limit = num(self.finance.get("credit_limit"))
+        appetite = self.style.debt * (0.4 + 1.2 * self.tendency("debt_appetite"))
+        busy = self._hours_needed() > 1.1 * self.hours or self.profit > 0.5 * self.fixed
+        if appetite > 0.3 and limit > 500 and self.products and busy and self.wallet < 12 * self.fixed and owed < 2500 * appetite \
+                and self.profit > 0 and not self.recent("take_loan", 7):
+            amount = min(limit, limit * appetite * 0.7)
+            self.wallet += amount * 0.8
+            self.add(68, "take_loan", "Demand is there. Borrowing gets us to it before the others.", "finance", amount=ncr(amount), term_days=60)
+
+    def _plan_dividend(self) -> None:
+        rich = 2.2 * self.reserve + 9000
+        if self.style.dividend and self.healthy and self.profit > 0 and self.cash > rich and self.every(20, "dividend"):
+            amount = min(self.wallet, self.style.dividend * self.profit * 14)
+            if amount >= 100 and self.spend(amount):
+                self.add(30, "pay_dividend", "The reserve is full, so the owners are paid.", "finance", amount=ncr(amount))
+
+    # --- deals -----------------------------------------------------------------------------------------------
+
+    def _plan_answers(self) -> None:
+        received = sorted(self.brief.report.get("proposals_received", []), key=lambda p: (-num(p["amount"]), p["from_company_name"], p["kind"]))
+        for p in received[:3]:
+            accept, why = self._judge(p)
+            self.add(88, "respond_proposal", why, "deal", proposal_id=p["id"], accept=accept,
+                     message="We accept. Let us make it count." if accept else "Not on these terms.")
+
+    def _judge(self, p: Mapping[str, Any]) -> tuple[bool, str]:
+        trust, value, amount = num(p.get("trust"), 50), max(num(self.company["valuation"]), 1.0), num(p["amount"])
+        sender, deal = p["from_company_name"], self.tendency("deal_appetite")
+        if p["kind"] == "partnership":
+            score = trust + 45 * self.style.partner + 20 * deal - 25 * self.who.competitiveness / 100 + self.rng.uniform(-8, 8)
+            return score >= 58, f"A partnership with {sender} {'fits us' if score >= 58 else 'does not fit us now'}."
+        if p["kind"] == "investment":
+            stake = amount / (value + amount)
+            limit = 0.08 + 0.3 * deal + (0.25 if not self.healthy else 0.0) - 0.15 * self.style.dividend
+            fine = stake <= limit and trust > 25
+            return fine, f"{sender} offers {amount:.0f} NCR for about {stake:.0%} of the company. {'We can use the capital' if fine else 'Too much of us for too little'}."
+        premium = 1.25 + 0.6 * self.who.competitiveness / 100
+        if self.company["status"] == "distressed" or self.cash < 2 * self.fixed:
+            premium = 0.7
+        elif self.profit < 0:
+            premium -= 0.35
+        fine = amount >= premium * value
+        return fine, f"{sender} bids {amount:.0f} NCR for a company worth {value:.0f}. {'That is a price to accept' if fine else 'We are not for sale at that price'}."
+
+    def _plan_deals(self) -> None:
+        if not self.healthy or not self.products or not self.rivals:
+            return
+        s, deal = self.style, self.tendency("deal_appetite")
+        open_offers = {p["to_company_name"] for p in self.brief.report.get("proposals_sent", []) if p["status"] == "pending"}
+        rebuffed = {p["to_company_name"] for p in self.brief.report.get("proposals_sent", []) if p["status"] == "rejected" and p["day"] > self.day - 15}
+        live = [c for c in self.rivals if c["status"] in ("active", "distressed") and c["name"] not in open_offers and c.get("markets")]
+        mine = {p["market"] for p in self.products}
+        if s.acquire * (0.5 + deal) > 0.3 and self.every(4, "buyout"):
+            targets = [c for c in live if num(c["valuation"]) > 0 and self.wallet > 1.5 * num(c["valuation"]) + 1500 and c["name"] not in rebuffed]
+            if targets:
+                weak = min(targets, key=lambda c: (c["status"] != "distressed", not mine & set(c["markets"]), num(c["reputation"]), c["name"]))
+                offer = num(weak["valuation"]) * ((0.8 if weak["status"] == "distressed" else 1.3) + 0.35 * deal)
+                if self.spend(offer):
+                    self.add(52, "propose_acquisition", f"{weak['name']} would be worth more as part of us.", "deal",
+                             company_id=weak["id"], amount=ncr(offer), message="Join us while the offer stands.")
+                    return
+        if s.invest * (0.5 + deal) > 0.3 and self.wallet > 2500 and self.every(5, "stake"):
+            targets = [c for c in live if c["status"] == "active" and num(c["valuation"]) > 0 and c["name"] not in rebuffed]
+            owned = {i["company_name"] for i in self.brief.report.get("investments", [])}
+            targets = [c for c in targets if c["name"] not in owned] or targets
+            if targets:
+                best = max(targets, key=lambda c: (num(c["reputation"]) + 0.3 * num(c.get("trust"), 50) - 15 * bool(mine & set(c["markets"])), c["name"]))
+                amount = min(0.25 * self.wallet * (0.6 + deal), 0.2 * num(best["valuation"]))
+                if amount >= 200 and self.spend(amount):
+                    self.add(44, "propose_investment", f"{best['name']} has a good name and room to grow. We want a share of it.", "deal",
+                             company_id=best["id"], amount=ncr(amount), message="We believe in what you are building.")
+                    return
+        cadence = 4 if s.partner > 0.7 else 13
+        if s.partner > 0.15 and self.every(cadence, "ally") and len(self.brief.report.get("partnerships", [])) < 1 + round(3 * s.partner):
+            allies = {p["company_name"] for p in self.brief.report.get("partnerships", [])}
+            options = [c for c in live if c["name"] not in allies | rebuffed and c["status"] == "active"]
+            if options:
+                ally = max(options, key=lambda c: (num(c.get("trust"), 50) - 20 * bool(mine & set(c["markets"])) + self.rng.uniform(0, 12), c["name"]))
+                inputs = {k for m in mine if m in self.markets for k in self.markets[m]["recipe"]}
+                theirs = {k for m in ally["markets"] if m in self.markets for k in self.markets[m]["recipe"]}
+                kind = "joint_procurement" if inputs & theirs else "co_marketing"
+                self.add(34 + 12 * s.partner, "propose_partnership", f"{ally['name']} and we can help each other without getting in each other's way.",
+                         "deal", company_id=ally["id"], kind=kind, message="We would like to work together.")
+
+    def _plan_rethink(self) -> None:
+        """After a bad stretch the CEO says out loud what has to change."""
+        if len(self.week) < 6 or self.profit >= 0 or not self.every(12, "rethink"):
+            return
+        focus = max(self.products, key=lambda p: num(p.get("revenue_last_7_days")), default=None)
+        if focus:
+            label = self.markets.get(focus["market"], {}).get("name", focus["market"]).lower()
+            self.add(25, "set_strategy", f"We lost {-self.profit:.0f} NCR a day this week. {focus['name']} is where we rebuild.", "strategy_change",
+                     strategy=f"Stop the losses first: concentrate on {label}, spend less and price for profit. Then return to the plan: {self.who.business_strategy}",
+                     goals=["Return to a daily profit", self.who.ambition], focus_market=focus["market"])
+
+    # --- the decision ----------------------------------------------------------------------------------------
+
+    def decide(self) -> dict[str, Any]:
+        if not self.company["established"]:
+            self._plan_founding()
+        else:
+            self._plan_answers()
+            crisis = self._plan_crisis()
+            self._plan_products()
+            self._plan_pricing()
+            self._plan_production()
+            if not crisis:
+                self._plan_loans()
+                self._plan_staff()
+                self._plan_expansion()
+                self._plan_new_market()
+                self._plan_procurement()
+                self._plan_research()
+                self._plan_marketing()
+                self._plan_deals()
+                self._plan_dividend()
+            self._plan_rethink()
+        return self._compose()
+
+    def _compose(self) -> dict[str, Any]:
+        chosen = sorted(self.plans, key=lambda p: -p[0])[:MAX_ACTIONS]
+        if not chosen:
+            why = "Nothing in today's report calls for a change." if self.products else "We are waiting for a better moment to launch."
+            return {"decision_type": "hold", "reasoning_summary": f"{why} {self.style.voice}".strip(), "actions": [],
+                    "expected_outcome": "Another day on the same course.", "risk_assessment": "low"}
+        reasons = list(dict.fromkeys(why for _, _, _, why, _ in chosen))[:3]
+        # The engine runs actions in the order given, so they go out in the order they were planned.
+        actions = [action for _, _, action, _, _ in sorted(chosen, key=lambda p: p[1])]
+        return {
+            "decision_type": chosen[0][4], "reasoning_summary": " ".join(reasons)[:600], "actions": actions,
+            "expected_outcome": self._outlook(chosen[0][4]), "risk_assessment": self._risk(a["type"] for a in actions),
+        }
+
+    def _outlook(self, topic: str) -> str:
+        return {
+            "found_company": "The first customers within days.",
+            "launch_product": "A new source of revenue within a week.",
+            "pricing": f"A better daily result than the current {self.profit:.0f} NCR.",
+            "growth": f"Daily revenue above the current {self.revenue:.0f} NCR.",
+            "efficiency": "The same sales at lower cost.",
+            "finance": "A balance sheet that fits our plans.",
+            "deal": "An agreement that makes both sides stronger.",
+            "strategy_change": "A clearer direction and fewer distractions.",
+            "crisis_response": "Enough cash to keep trading.",
+        }[topic]
+
+    def _risk(self, kinds: Iterable[str]) -> str:
+        weights = {"take_loan": 2, "propose_acquisition": 3, "open_market": 3, "establish_company": 2, "create_product": 1, "hire": 1,
+                   "lease_property": 1, "expand_region": 2, "propose_investment": 1}
+        total = sum(weights.get(k, 0) for k in kinds) + (2 if not self.healthy else 0)
+        return "high" if total >= 5 else "medium" if total >= 2 else "low"
