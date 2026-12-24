@@ -178,7 +178,7 @@ function edge(b: Record<"asphalt" | "paving" | "grass" | "solid", Builder>, plan
     const at = (r: typeof p, d: number) => add(r.at, scale(r.out, d));
     const band = (d0: number, d1: number): Point[] => [at(p, d1), at(q, d1), at(q, d0), at(p, d0)];
     b.asphalt.ground(band(0, ROAD / 2), ROAD_Y, GROUND.asphalt);
-    b.solid.wall(at(p, ROAD / 2), at(q, ROAD / 2), ROAD_Y - 0.02, 0, GROUND.kerb);
+    b.solid.wall(at(q, ROAD / 2), at(p, ROAD / 2), ROAD_Y - 0.02, 0, GROUND.kerb);
     b.solid.ground(band(ROAD / 2, ROAD / 2 + 0.32), 0.004, GROUND.kerb);
     const sea = p.side === "south";
     if (sea) {
