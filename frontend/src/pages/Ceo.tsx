@@ -3,7 +3,7 @@ import { useParams } from "react-router";
 import { ApiError, type Schema } from "../api/client.ts";
 import { useApi, useFeed } from "../api/hooks.ts";
 import { count, decimal, euros, words } from "../lib/format.ts";
-import { Choice, CompanyLink, Meter, Signed, Status, TextLink } from "../ui/bits.tsx";
+import { Choice, CompanyLink, Meter, Signed, Status, TextLink, WorldLink } from "../ui/bits.tsx";
 import { Decision } from "../ui/decisions.tsx";
 import { Button, Empty, Facts, Figures, Loaded, LoadOlder, Page, Pane, Panes } from "../ui/layout.tsx";
 import { Score } from "./Ceos.tsx";
@@ -218,7 +218,12 @@ function Profile({ id }: { id: number }) {
     <Page
       title={ceo.name}
       note={<>{ceo.archetype}, {closed ? "formerly of" : "runs"} <CompanyLink company={ceo.company} /></>}
-      actions={<Status value={ceo.agent_status} label={ceo.agent_status === "thinking" ? "Thinking now" : undefined} />}
+      actions={
+        <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
+          <WorldLink show="ceo" id={ceo.id} />
+          <Status value={ceo.agent_status} label={ceo.agent_status === "thinking" ? "Thinking now" : undefined} />
+        </div>
+      }
     >
       <Character ceo={ceo} />
       <Performance ceo={ceo} />
