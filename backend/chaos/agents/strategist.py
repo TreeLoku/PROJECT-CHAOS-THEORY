@@ -568,10 +568,10 @@ class Strategist:
             fine = stake <= limit and trust > 25
             return fine, f"{sender} offers {amount:.0f} NCR for about {stake:.0%} of the company. {'We can use the capital' if fine else 'Too much of us for too little'}."
         # A founder sells a healthy company only for far more than it is worth on paper.
-        premium = 2.0 + 1.5 * self.who.competitiveness / 100
+        premium = 2.5 + 1.5 * self.who.competitiveness / 100
         if self.company["status"] == "distressed" or self.cash < 2 * self.fixed:
             premium = 0.8
-        elif len(self.week) >= 7 and self.profit < -0.3 * self.fixed:
+        elif self.profit < 0 and self.cash < -25 * self.profit:  # the money runs out within a month
             premium = 1.3
         fine = amount >= premium * value
         return fine, f"{sender} bids {amount:.0f} NCR for a company worth {value:.0f}. {'That is a price to accept' if fine else 'We are not for sale at that price'}."
@@ -585,7 +585,7 @@ class Strategist:
         # A rival that turned us down is left alone for a while.
         live = [c for c in self.rivals if c["status"] in ("active", "distressed") and c["name"] not in open_offers and c.get("markets")]
         mine = {p["market"] for p in self.products}
-        if s.acquire * (0.5 + deal) > 0.3 and self.day > 25 and self.every(9, "buyout"):
+        if s.acquire * (0.5 + deal) > 0.3 and self.day > 25 and self.every(20, "buyout"):
             targets = [c for c in live if num(c["valuation"]) > 0 and self.wallet > 2.2 * num(c["valuation"]) + 1500 and c["name"] not in rebuffed]
             if targets:
                 weak = min(targets, key=lambda c: (c["status"] != "distressed", not mine & set(c["markets"]), num(c["reputation"]), c["name"]))
