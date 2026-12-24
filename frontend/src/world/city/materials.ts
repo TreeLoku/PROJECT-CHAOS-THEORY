@@ -39,3 +39,6 @@ export const pane = new MeshPhysicalMaterial({
 });
 
 export const surface = (map: Texture, roughness = 0.95) => new MeshStandardMaterial({ map, vertexColors: true, roughness });
+
+/** A shared material remembers every renderer that used it. Letting go when the page closes keeps the old scene from staying in memory. */
+export const releaseMaterials = () => [solid, glass, pane].forEach((m) => m.dispose());
