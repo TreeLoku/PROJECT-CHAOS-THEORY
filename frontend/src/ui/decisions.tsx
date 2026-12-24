@@ -6,8 +6,12 @@ import { CeoLink, CompanyLink, Status } from "./bits.tsx";
 export function describe(parameters: Record<string, unknown>): string {
   return Object.entries(parameters)
     .filter(([key, value]) => key !== "type" && value !== null && value !== "" && !(Array.isArray(value) && value.length === 0))
-    .map(([key, value]) => `${words(key).toLowerCase()}: ${typeof value === "object" ? JSON.stringify(value) : String(value)}`)
+    .map(([key, value]) => `${words(key).toLowerCase()}: ${(typeof value === "object" ? JSON.stringify(value) : String(value)).replace(/\.$/, "")}`)
     .join(", ");
+}
+
+function duration(milliseconds: number): string {
+  return milliseconds < 100 ? `${milliseconds < 1 ? "under 1" : milliseconds} ms` : `${decimal(milliseconds / 1000, 1)} s`;
 }
 
 /** One day's decision by a CEO: what they wanted, why, and what the engine did with each action. */
@@ -51,7 +55,7 @@ export function Decision({ decision, showCeo = false }: { decision: Schema<"Deci
       )}
       <p className="narrow mt-2 text-sm text-muted">
         Risk {decision.risk_assessment || "not stated"}. Decided by {decision.model || decision.provider}
-        {decision.used_fallback && " as a fallback"} in {decimal(decision.latency_ms / 1000, 1)} s.
+        {decision.used_fallback && " as a fallback"} in {duration(decision.latency_ms)}.
       </p>
     </article>
   );
