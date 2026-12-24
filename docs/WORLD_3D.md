@@ -30,7 +30,8 @@ The page does not show house moves, population growth or founders who start agai
 3. `layout/navigation.ts` finds the way over pavements and crossings, and over the correct side of the road for vehicles. Trips of more than
    120 m go by car.
 4. `clock.ts` fills the time between two ticks. Hour N on the screen is what the worker booked in tick N, so the picture never runs ahead
-   of the books. Pause, speed and step follow the simulation.
+   of the books. At 15 hours a minute and faster, several hours arrive at once; the page plays them evenly, a little behind the books.
+   Pause, speed and step follow the simulation.
 5. `city/` draws: one mesh per block with colours in its corners, instances for everything that repeats, one sheet with all the lettering, and a sky that lights
    the scene. `camera/` moves the view, `ui/` is the interface over it, `people/` holds the characters.
 
