@@ -1,6 +1,7 @@
 """Builds and starts the whole system, then checks from the outside that Novara runs and survives a killed worker.
 
-Run from the repository root: python3 docker/smoke_test.py   (removes its own containers and data afterwards)
+Run from the repository root: python3 docker/smoke_test.py   (removes its own containers and data afterwards,
+unless --keep is given)
 It uses a separate Compose project, so it never touches a world you are running.
 """
 
@@ -77,7 +78,8 @@ def main() -> None:
         subprocess.run(["docker", "compose", "logs", "--no-color", "--tail", "100"], env=ENV, check=False)
         raise
     finally:
-        compose("down", "--volumes")
+        if "--keep" not in sys.argv:
+            compose("down", "--volumes")
 
 
 if __name__ == "__main__":
