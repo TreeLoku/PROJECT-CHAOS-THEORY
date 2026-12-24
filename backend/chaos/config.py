@@ -29,16 +29,24 @@ class Settings(BaseSettings):
     # AI providers. "mock" is a deterministic, offline strategist.
     ai_provider: Literal["mock", "anthropic"] = "mock"
     anthropic_api_key: SecretStr | None = None
+    # Set here and not taken from ANTHROPIC_BASE_URL, because the key goes wherever this points.
+    anthropic_base_url: str = "https://api.anthropic.com"
     ceo_model: str = "claude-opus-5-6"
     news_model: str = "claude-haiku-5-5"
     ceo_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
     news_effort: Literal["low", "medium", "high", "xhigh", "max"] = "low"
     ai_news: bool = False
+    # 1 asks a real model every virtual day. Higher values cost less: in between, a CEO keeps to its last decision
+    # unless something urgent happens.
+    ceo_think_every_days: int = Field(default=1, ge=1, le=14)
+    # Who decides when a real model fails or its budget is spent: the offline strategist, or nobody (the company holds course).
+    ai_fallback: Literal["mock", "hold"] = "mock"
     ai_max_output_tokens: int = Field(default=16000, ge=1024, le=20000)
-    ai_timeout_seconds: float = 180
+    ai_timeout_seconds: float = 400  # the first request with a new answer schema can spend up to 180 s compiling it
+    ai_retry_seconds: float = Field(default=180, ge=0, le=900, description="How long to keep trying while the API is busy")
     ai_max_attempts: int = Field(default=2, ge=1, le=5)
     ai_concurrency: int = Field(default=6, ge=1, le=24)
-    # Budgets are per virtual day and per world lifetime. Reaching one switches agents to the mock strategist.
+    # Budgets are per virtual day and per world lifetime. Reaching one hands the decisions to `ai_fallback`.
     ai_daily_token_budget: int = 400_000
     ai_total_cost_budget_usd: float = 25.0
 

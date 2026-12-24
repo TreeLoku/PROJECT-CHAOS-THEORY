@@ -111,6 +111,10 @@ def main() -> None:
             p.add_argument("--days", type=int, required=True)
             p.add_argument("--live", action="store_true", help="advance the paused live world instead of a separate one")
     commands.add_parser("archive", help="move old journal lines to the archive").add_argument("--keep-days", type=int, default=365)
+    check = commands.add_parser("ai-check", help="test the CEOs with real AI requests in a separate world, under a spending cap")
+    check.add_argument("--days", type=int, default=2, choices=range(1, 8), help="virtual days; the second shows memory at work")
+    check.add_argument("--max-cost", type=float, default=3.0, help="US dollars that may be spent at most")
+    check.add_argument("--model", help="another model than CHAOS_CEO_MODEL")
     args = parser.parse_args()
     if args.command == "migrate":
         migrate()
@@ -128,6 +132,10 @@ def main() -> None:
         simulate(args.days, args.seed, args.population, args.live)
     elif args.command == "reconcile":
         reconcile_all()
+    elif args.command == "ai-check":
+        from .ai_check import run
+
+        run(args.days, args.max_cost, args.model)
     elif args.command == "archive":
         archive(args.keep_days)
 
