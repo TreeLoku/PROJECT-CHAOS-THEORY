@@ -72,18 +72,18 @@ export interface Pose {
 
 /** One colour per CEO. Their company's awnings, signs and vans use the same one. */
 export const SIGNATURE: Record<string, string> = {
-  Marcus: "#d2452f",
-  Sophia: "#2f6fa8",
-  Alex: "#19a08c",
+  Marcus: "#c8322b",
+  Sophia: "#0f8a80",
+  Alex: "#e0a320",
   Victor: "#8c1f38",
-  Isabella: "#5b6b3c",
-  Daniel: "#e39a26",
-  Elena: "#c9727f",
-  Oliver: "#f0d04a",
-  Victoria: "#6a4a93",
-  Ethan: "#3c4a5c",
-  Charlotte: "#e0559c",
-  Adrian: "#a9b4ae",
+  Isabella: "#23457f",
+  Daniel: "#e8832a",
+  Elena: "#cb7280",
+  Oliver: "#2f7d43",
+  Victoria: "#6a3a9a",
+  Ethan: "#56677a",
+  Charlotte: "#e0409a",
+  Adrian: "#b2cf2f",
 };
 
 export const signature = (ceoName: string): string => SIGNATURE[ceoName] ?? "#98a3ac";
