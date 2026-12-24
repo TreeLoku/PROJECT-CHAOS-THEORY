@@ -27,9 +27,10 @@ from ..models import (
     Property,
     Region,
     SupplierContract,
+    Visit,
 )
 from ..money import ZERO, money
-from . import credit, deals, economy, labour
+from . import credit, deals, economy, labour, visits
 from .context import Context
 from .production import TIERS, buy_materials, write_off_stock
 from .refusal import Refused, short_of_cash
@@ -57,17 +58,42 @@ PRIORITY = {
     "dismiss": 5, "end_lease": 6, "adjust_salaries": 7, "negotiate_supplier": 8, "lease_property": 9,
     "expand_region": 10, "open_market": 11, "hire": 12, "create_product": 13, "set_price": 14, "set_production": 15,
     "buy_materials": 16, "invest_research": 17, "launch_marketing": 18, "repay_loan": 19, "propose_partnership": 20,
-    "propose_investment": 21, "propose_acquisition": 22, "pay_dividend": 23,
+    "propose_investment": 21, "propose_acquisition": 22, "visit_business": 23, "pay_dividend": 24,
 }
 
 
 def carry_out_decisions(ctx: Context) -> None:
+    """Most orders take effect now. Talks with a supplier or another CEO wait for the meeting later today."""
     orders = resolve_order(ctx, validate_decisions(ctx))
-    for order in orders:
-        if order.company.status not in ("active", "distressed"):
-            order.row.status, order.row.detail = "failed", "the company no longer operates independently"
-            continue
-        _execute(ctx, order)
+    now = [o for o in orders if o.action.type not in visits.TALKS]
+    for order in now:
+        _run(ctx, order)
+    for order in visits.plan_day(ctx, now, [o for o in orders if o.action.type in visits.TALKS]):
+        _run(ctx, order)
+
+
+def hold_meetings(ctx: Context) -> None:
+    """Start and end this hour's visits. What was agreed takes effect as the visit ends."""
+    visits.carry_on(ctx, lambda visit: _settle(ctx, visit))
+
+
+def _settle(ctx: Context, visit: Visit) -> DecisionAction | None:
+    row = ctx.session.get(DecisionAction, visit.decision_action_id) if visit.decision_action_id else None
+    if row is None or row.status != "pending":
+        return row
+    action, problem = a.parse_action(row.parameters)
+    if action is None:
+        row.status, row.detail = "rejected", problem
+    else:
+        _run(ctx, Order(ctx.companies[visit.company_id], row, action, ()))
+    return row
+
+
+def _run(ctx: Context, order: Order) -> None:
+    if order.company.status not in ("active", "distressed"):
+        order.row.status, order.row.detail = "failed", "the company no longer operates independently"
+        return
+    _execute(ctx, order)
 
 
 def _execute(ctx: Context, order: Order) -> None:
@@ -497,7 +523,7 @@ def end_lease(ctx: Context, company: Company, act: a.EndLease) -> str:
         ctx.company_regions[company.id].discard(place.region_id)
     elif place.kind != "outlet" and len([p for p in ctx.leases[company.id] if p.kind != "outlet"]) == 1:
         raise Refused("a company needs at least one workplace")
-    place.tenant_company_id, place.leased_day = None, None
+    ctx.vacate(place)
     ctx.leases[company.id].remove(place)
     return f"left {place.name}"
 
@@ -551,6 +577,12 @@ def open_market(ctx: Context, company: Company, act: a.OpenMarket) -> str:
     return f"market {key} opened"
 
 
+def visit_business(ctx: Context, company: Company, act: a.VisitBusiness) -> str:
+    _established(company)
+    other = deals.other_company(ctx, company, act.company_id)
+    return visits.observe(ctx, other) if act.purpose == "observe" else visits.network(ctx, company, other)
+
+
 def pay_dividend(ctx: Context, company: Company, act: a.PayDividend) -> str:
     if ctx.cash(company) < act.amount:
         raise short_of_cash(act.amount, ctx.cash(company))
@@ -572,5 +604,5 @@ HANDLERS: dict[str, Handler] = {
     "take_loan": take_loan, "repay_loan": repay_loan, "lease_property": lease_property, "end_lease": end_lease,
     "expand_region": expand_region, "open_market": open_market, "pay_dividend": pay_dividend,
     "propose_partnership": deals.propose_partnership, "propose_investment": deals.propose_investment,
-    "propose_acquisition": deals.propose_acquisition, "respond_proposal": deals.respond_proposal,
+    "propose_acquisition": deals.propose_acquisition, "respond_proposal": deals.respond_proposal, "visit_business": visit_business,
 }

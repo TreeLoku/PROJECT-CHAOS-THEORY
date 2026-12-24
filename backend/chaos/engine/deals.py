@@ -25,7 +25,7 @@ PARTNERSHIP_DAYS = 30
 MAX_STAKE = Decimal("0.49")
 
 
-def _other(ctx: Context, company: Company, company_id: int) -> Company:
+def other_company(ctx: Context, company: Company, company_id: int) -> Company:
     other = ctx.companies.get(company_id)
     if other is None or other.id == company.id or other.status not in LIVE or not other.established:
         raise Refused(f"company {company_id} is not a company you can deal with")
@@ -56,14 +56,14 @@ def _propose(
 
 
 def propose_partnership(ctx: Context, company: Company, act: a.ProposePartnership) -> str:
-    other = _other(ctx, company, act.company_id)
+    other = other_company(ctx, company, act.company_id)
     if any({company.id, other.id} == {p.company_a_id, p.company_b_id} and p.kind == act.kind for p in ctx.partnerships):
         raise Refused("you already have this partnership")
     return _propose(ctx, company, other, "partnership", ZERO, act.message, {"kind": act.kind, "days": PARTNERSHIP_DAYS})
 
 
 def propose_investment(ctx: Context, company: Company, act: a.ProposeInvestment) -> str:
-    other = _other(ctx, company, act.company_id)
+    other = other_company(ctx, company, act.company_id)
     if ctx.cash(company) < act.amount:
         raise short_of_cash(act.amount, ctx.cash(company))
     if act.amount < 100:
@@ -72,7 +72,7 @@ def propose_investment(ctx: Context, company: Company, act: a.ProposeInvestment)
 
 
 def propose_acquisition(ctx: Context, company: Company, act: a.ProposeAcquisition) -> str:
-    other = _other(ctx, company, act.company_id)
+    other = other_company(ctx, company, act.company_id)
     if ctx.cash(company) < act.amount:
         raise short_of_cash(act.amount, ctx.cash(company))
     return _propose(ctx, company, other, "acquisition", act.amount, act.message)

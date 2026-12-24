@@ -10,6 +10,7 @@ from .business import (
     Product,
     Proposal,
     Relationship,
+    Visit,
 )
 from .finance import (
     BankAccount,
@@ -45,5 +46,5 @@ __all__ = [
     "Entity", "Event", "Inventory", "Investment", "JournalEntry", "JournalLine", "JournalLineArchive",
     "LedgerAccount", "LedgerCheckpoint", "Loan", "Market", "MarketPrice", "NewsArticle", "NewsArticleEvent",
     "Partnership", "Product", "Property", "Proposal", "Region", "Relationship", "Resource", "Shareholder",
-    "SimulationTick", "Supplier", "SupplierContract", "Transaction", "World", "utcnow",
+    "SimulationTick", "Supplier", "SupplierContract", "Transaction", "Visit", "World", "utcnow",
 ]
