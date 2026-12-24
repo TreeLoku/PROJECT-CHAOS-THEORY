@@ -31,6 +31,7 @@ from chaos.models import (
     Inventory,
     Investment,
     JournalLine,
+    MarketPrice,
     Property,
     Proposal,
     Shareholder,
@@ -101,6 +102,39 @@ def test_unexpected_error_fails_one_action_only(bench, monkeypatch, books_balanc
     assert bench.ctx.cash(company) == cash
     assert company.strategy == "carry on"
     books_balance()
+
+
+def test_a_failed_database_write_fails_one_action_only(bench, monkeypatch, books_balance):
+    from chaos.engine import actions
+
+    company = bench.found()
+
+    def broken(ctx, company, act):
+        company.strategy = "half done"
+        ctx.session.add(Property(world_id=ctx.world.id, region_id=-1, kind="studio", name="x", capacity=1, daily_rent=Decimal(1)))
+        ctx.session.flush()
+
+    monkeypatch.setitem(actions.HANDLERS, "launch_marketing", broken)
+    rows = bench.act(company, {"type": "launch_marketing", "amount": "5"}, {"type": "set_strategy", "strategy": "carry on", "goals": []})
+    assert {r.status for r in rows} == {"failed", "executed"}
+    books_balance()
+
+
+def test_a_new_market_has_figures_from_its_first_day(bench):
+    company = bench.found()
+    row = bench.act(company, {"type": "open_market", "name": "Night kitchens", "description": "", "parent_market": "food"})[0]
+    assert row.status == "executed", row.detail
+    bench.product(company, market="night_kitchens", price="10", units=40)
+    company.awareness = 100
+    production.run_production(bench.ctx)
+    shop_all_day(bench)
+    ctx = bench.at(1, 23)
+    statements.close_markets(ctx)
+    market = ctx.market_by_key["night_kitchens"]
+    figures = bench.session.scalar(select(MarketPrice).where(MarketPrice.market_id == market.id))
+    sales = bench.session.scalar(select(func.sum(Transaction.amount)).where(Transaction.kind == "sale"))
+    assert figures.company_revenue == sales > 0
+    assert statements.close_finances(ctx)[company.id].market_share <= 1
 
 
 def test_companies_cannot_touch_what_is_not_theirs(bench):
