@@ -449,7 +449,7 @@ export function drawStudio(m: BlockMeshes, lot: Lot, tenant: Tenant, ends: Ends)
   top.solid.triangle([x0, y0, z1], [x0, y0, z0], [x0, y0 + 1.4, z1], tint(wall, 0.85));
   if (tenant.colour && !tenant.vacant) {
     if (tenant.prosperity >= 1) flags(house, height, tenant.colour);
-    house.on("front").near.box(lot.width / 2 - 1.2, 0, 1.0, 0.9, 0.6, 0.9, "#6b5a45").box(lot.width / 2 - 1.2, 0.6, 1.0, 0.7, 0.8, 0.7, "#5f7b48");
+    house.on("front").near.box(lot.width / 2 - 0.65, 0, 0.6, 0.9, 0.6, 0.9, "#6b5a45").box(lot.width / 2 - 0.65, 0.6, 0.6, 0.7, 0.8, 0.7, "#5f7b48");
   }
 }
 

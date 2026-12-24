@@ -11,10 +11,10 @@ stand-in, but **has never run against the real API**, because no key was availab
 | Step | State |
 |---|---|
 | 10A Foundation, 10B Buildings and districts | criteria met; covered by tests on cities of 60, 600 and 4,000 residents |
-| 10C Characters, 10D Following a CEO | work in the running app; name tags that overlap and a few poses still need polish |
+| 10C Characters, 10D Following a CEO | work in the running app: list, panel and link start following; close and cinematic camera |
 | 10E Autonomous activities | trips, meetings and their outcomes come from `visits`; vans from booked purchases |
 | 10F Living city | day and night, traffic, smoke, deliveries, purchases and events follow the simulation |
-| 10G Optimisation and polish | not finished: a view with many walkers can pass the limit of 2.5 million triangles, and the frame rate has only been seen without a graphics card |
+| 10G Optimisation and polish | draw calls (250) and triangles (2.2 million) stay under the limits; memory was level while 5 virtual days ran in 3 minutes. The frame rate has only been seen without a graphics card, and a run of hours is still to do |
 
 | Check of the visits | Result |
 |---|---|

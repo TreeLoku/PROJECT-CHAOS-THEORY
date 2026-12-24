@@ -101,7 +101,7 @@ export function InfoPanel(hud: HudProps) {
     actions.select(null);
   };
   return (
-    <aside aria-label="Details" className={`${PANEL} flex min-h-0 flex-col md:max-h-[min(26rem,65%)]`}>
+    <aside aria-label="Details" className={`${PANEL} flex min-h-0 flex-col md:max-h-[calc(100%-11rem)]`}>
       <header className="flex shrink-0 items-start justify-between gap-3 border-b border-line py-2 pr-2 pl-3">
         <div className="min-w-0">
           <h2 className="wide text-lg leading-snug font-semibold wrap-break-word">{title}</h2>
