@@ -106,6 +106,12 @@ def unit_material_cost(ctx: Context, market, tier: str) -> float:
     return sum(float(ctx.resource_by_key[k].price) * q for k, q in market.recipe.items()) * TIERS[tier][3]
 
 
+def material_need(per_unit, tier: str) -> Decimal:
+    """Units of one material per unit of product."""
+    # Exact on purpose: in floats 3 x 0.8 is slightly more than 2.4, which costs a finished unit.
+    return Decimal(str(per_unit)) * Decimal(str(TIERS[tier][3]))
+
+
 def run_production(ctx: Context) -> None:
     for company in ctx.live_companies:
         products = ctx.products_of(company.id)
@@ -132,20 +138,20 @@ def run_production(ctx: Context) -> None:
 
 
 def _produce(ctx: Context, company: Company, product: Product, market, units: int, reserve: Decimal) -> None:
-    multiplier = TIERS[product.tier][3]
     for key, per_unit in sorted(market.recipe.items()):
         resource = ctx.resource_by_key[key]
         stock = ctx.stock(company.id, resource_id=resource.id)
-        required = math.ceil(units * per_unit * multiplier)
+        need = material_need(per_unit, product.tier)
+        required = math.ceil(units * need)
         if stock.quantity < required:
             buy_materials(ctx, company, resource, required - stock.quantity, max(ZERO, ctx.cash(company) - reserve))
-        units = min(units, int(stock.quantity / (per_unit * multiplier)))
+        units = min(units, int(stock.quantity // need))
     if units <= 0:
         return
     cost = ZERO
     for key, per_unit in sorted(market.recipe.items()):
         stock = ctx.stock(company.id, resource_id=ctx.resource_by_key[key].id)
-        cost += take_from_stock(stock, min(stock.quantity, math.ceil(units * per_unit * multiplier)))
+        cost += take_from_stock(stock, min(stock.quantity, math.ceil(units * material_need(per_unit, product.tier))))
     finished = ctx.stock(company.id, product_id=product.id)
     finished.quantity += units
     finished.total_cost += cost  # value moves from materials to finished goods inside the same inventory account
