@@ -13,7 +13,8 @@ import type { WorldClock } from "./clock.ts";
 import type { PeopleState } from "./data.ts";
 import type { City } from "./layout/map.ts";
 import { signature } from "./contract.ts";
-import { poseOf } from "./poses.ts";
+import { FollowCamera, getPersonPose, People } from "./people/index.tsx";
+import { poseOf, setPoseSource } from "./poses.ts";
 import { actions, useView } from "./store.ts";
 import { TestHook } from "./TestHook.tsx";
 import { setCameraSource, setMinimapSource } from "./ui/Hud.tsx";
@@ -23,6 +24,10 @@ export function Scene({ state, city, clock }: { state: PeopleState; city: City; 
   const focus = useMemo<Focus>(() => ({ x: 0, z: 0, distance: 300, heading: 0 }), []);
   const labels = useRef<HTMLDivElement>(null);
   const { ceos } = state.city;
+  useEffect(() => {
+    setPoseSource(getPersonPose);
+    return () => setPoseSource(null);
+  }, []);
   useEffect(() => {
     setMinimapSource(() => ceos.flatMap((ceo) => {
       const pose = poseOf(`ceo:${ceo.id}`);
@@ -53,6 +58,8 @@ export function Scene({ state, city, clock }: { state: PeopleState; city: City; 
       <Buildings state={state.city} city={city} clock={clock} />
       <Nature plan={city.plan} />
       <Furniture plan={city.plan} />
+      <People state={state} map={city} clock={clock} />
+      <FollowCamera map={city} />
       <Vehicles state={state} city={city} clock={clock} />
       <Labels state={state.city} city={city} layer={labels} />
       <TestHook city={city} clock={clock} />
