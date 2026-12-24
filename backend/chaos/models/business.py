@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from sqlalchemy import CheckConstraint, Index, UniqueConstraint
+from sqlalchemy import CheckConstraint, ForeignKey, Index, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base, fk, long, ncr, pk, short
@@ -26,7 +26,9 @@ class Company(Base):
     strategy: Mapped[long]
     goals: Mapped[list[Any]] = mapped_column(default=list)
     home_region_id: Mapped[int | None] = fk("regions.id", nullable=True)
-    focus_market_id: Mapped[int | None] = fk("markets.id", nullable=True)
+    focus_market_id: Mapped[int | None] = mapped_column(
+        ForeignKey("markets.id", use_alter=True, name="fk_companies_focus_market_id_markets"), index=True
+    )
     reputation: Mapped[float] = mapped_column(default=50.0)
     awareness: Mapped[float] = mapped_column(default=5.0)
     satisfaction: Mapped[float] = mapped_column(default=50.0)
@@ -135,6 +137,7 @@ class Employee(Base):
     company_id: Mapped[int | None] = fk("companies.id", nullable=True)
     role: Mapped[str | None]
     salary: Mapped[ncr]
+    unpaid_wages: Mapped[ncr]
     hired_day: Mapped[int | None]
 
 
