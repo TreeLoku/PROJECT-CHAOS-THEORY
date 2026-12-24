@@ -50,11 +50,16 @@ def upgrade() -> None:
             f"create trigger {table}_append_only before update or delete on {table} "
             "for each row execute function chaos_append_only()"
         )
+        op.execute(
+            f"create trigger {table}_no_truncate before truncate on {table} "
+            "for each statement execute function chaos_append_only()"
+        )
 
 
 def downgrade() -> None:
     for table in APPEND_ONLY:
         op.execute(f"drop trigger {table}_append_only on {table}")
+        op.execute(f"drop trigger {table}_no_truncate on {table}")
     op.execute(
         "drop trigger journal_lines_balance on journal_lines; drop function chaos_check_balance(); "
         "drop function chaos_append_only(); "

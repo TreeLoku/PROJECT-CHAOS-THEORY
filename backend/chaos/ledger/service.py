@@ -205,6 +205,16 @@ class Ledger:
             )[::-1]
         return self._ids.pop()
 
+    def mark(self) -> tuple[int, int, int, int, dict, set]:
+        """A point to return to if the current action has to be undone."""
+        return (
+            len(self._entries), len(self._lines), len(self._movements), self._sequence, dict(self._balances), set(self._dirty),
+        )
+
+    def rollback(self, mark: tuple[int, int, int, int, dict, set]) -> None:
+        entries, lines, movements, self._sequence, self._balances, self._dirty = mark
+        del self._entries[entries:], self._lines[lines:], self._movements[movements:]
+
     def flush(self) -> None:
         if not self._entries:
             return
