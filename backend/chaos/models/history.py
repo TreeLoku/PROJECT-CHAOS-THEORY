@@ -1,7 +1,6 @@
 """What happened: events, news, ticks, snapshots and the audit trail."""
 
 from datetime import datetime
-
 from typing import Any
 
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, UniqueConstraint

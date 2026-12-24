@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from sqlalchemy import func, select, update
 
-from ..models import Customer, Employee, EconomySnapshot, Event, MarketPrice, Proposal
+from ..models import Customer, EconomySnapshot, Employee, Event, MarketPrice, Proposal
 from ..money import money
 from .context import Context
 
