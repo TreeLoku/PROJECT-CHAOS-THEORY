@@ -27,7 +27,7 @@ export function Rig({ city, focus }: { city: City; focus: Focus }) {
       to: { x: start[0], z: start[1] - 30, distance: 300, turn: -0.5, tilt: 0.72 },
       now: { x: start[0], z: start[1] - 60, distance: 520, turn: -0.9, tilt: 0.9 },
       walk: { x: start[0], z: start[1] + 12, turn: Math.PI, pitch: 0, vx: 0, vz: 0 },
-      mode: "city" as string, flight: 0, roof: 0, keys: new Set<string>(), blend: 1, from: new Vector3(), look: new Vector3(), lookFrom: new Vector3(),
+      mode: "city" as string, flight: 0, roof: -1, keys: new Set<string>(), blend: 1, from: new Vector3(), look: new Vector3(), lookFrom: new Vector3(),
     };
     // While developing, /world?cam=x,z,distance,turn,tilt opens on a fixed view.
     const view = import.meta.env.DEV ? new URLSearchParams(location.search).get("cam")?.split(",").map(Number) : undefined;
@@ -190,7 +190,7 @@ export function Rig({ city, focus }: { city: City; focus: Focus }) {
       const flat = Math.cos(c.tilt) * c.distance;
       const [x, z] = [c.x + Math.sin(c.turn) * flat, c.z + Math.cos(c.turn) * flat];
       // Over the roofs, not through them.
-      s.roof = damp(s.roof, roofAt(plan, x, z), 6, dt);
+      s.roof = s.roof < 0 ? roofAt(plan, x, z) : damp(s.roof, roofAt(plan, x, z), 6, dt);
       camera.position.set(x, Math.max(1.5, s.roof, Math.sin(c.tilt) * c.distance), z);
       s.look.set(c.x, 1.5, c.z);
       Object.assign(focus, { x: c.x, z: c.z, distance: c.distance, heading: c.turn + Math.PI });
