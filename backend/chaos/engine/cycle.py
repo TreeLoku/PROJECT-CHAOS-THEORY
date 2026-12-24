@@ -54,7 +54,7 @@ def run_tick(session, world: World, tick: int) -> None:
         chronicle.record_milestones(ctx, finances)
         session.flush()
         statements.record_snapshot(ctx, finances)
-    ctx.ledger.flush()
+    ctx.flush()
     session.flush()
     publish(session, {"type": "tick", "world_id": world.id, "tick": tick, "day": ctx.day, "hour": ctx.hour, "day_closed": ctx.hour == CLOSE_HOUR})
 

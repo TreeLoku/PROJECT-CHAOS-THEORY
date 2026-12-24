@@ -62,7 +62,7 @@ def labour_hours(ctx: Context, company: Company) -> float:
     staff = ctx.staff[company.id]
     production = sum(e.productivity for e in staff if e.role == "production")
     operations = sum(e.productivity for e in staff if e.role == "operations")
-    boost = 1 + min(0.30, 0.6 * operations / (production + 1))
+    boost = 1 + min(0.35, 0.08 * operations)  # pays off once the production team is larger than about a dozen
     region = ctx.regions[company.home_region_id].key if company.home_region_id else None
     return HOURS_PER_DAY * (1 + production) * boost * ctx.effect("region_productivity", region)
 

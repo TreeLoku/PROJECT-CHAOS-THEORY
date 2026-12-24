@@ -125,7 +125,7 @@ def _settle_taxes(ctx: Context, company: Company) -> None:
             CompanyFinance.company_id == company.id, CompanyFinance.day >= ctx.day - TAX_PERIOD, CompanyFinance.day < ctx.day
         )
     )
-    taxable = Decimal(profit) - company.tax_loss_carryforward
+    taxable = Decimal(profit or 0) - company.tax_loss_carryforward
     company.tax_loss_carryforward = money(max(ZERO, -taxable))
     tax = money(max(ZERO, taxable) * ctx.world.corporate_tax_rate)
     if tax <= 0:
@@ -144,7 +144,7 @@ def _collect_incumbent_sales_tax(ctx: Context) -> None:
         )
     )
     rate = ctx.world.sales_tax_rate
-    tax = min(money(Decimal(sales) * rate / (1 + rate)), ctx.ledger.cash(ctx.general))
+    tax = min(money(Decimal(sales or 0) * rate / (1 + rate)), ctx.ledger.cash(ctx.general))
     ctx.pay(ctx.general, ctx.government, tax, "taxes", "tax_income", "sales_tax", "Sales tax from incumbents")
 
 
