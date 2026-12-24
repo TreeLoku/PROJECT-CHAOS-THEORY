@@ -74,6 +74,8 @@ it.each(["/", "/companies", "/ceos", "/economy", "/marketplace", "/news", "/lead
     expect(await screen.findByRole("heading", { level: 1 })).toBeTruthy();
     await waitFor(() => expect(screen.queryByText("Loading")).toBeNull());
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText(/^Novara is a simulation/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/NCR/);
     expect(document.body.textContent).not.toMatch(/NaN|undefined|Infinity|\[object/);
     expect(errors).not.toHaveBeenCalled();
   },

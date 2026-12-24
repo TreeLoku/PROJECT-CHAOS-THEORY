@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Schema } from "../api/client.ts";
 import { useApi, useCompanies, useFeed } from "../api/hooks.ts";
-import { count, decimal, ncr, percent, relative, weekly } from "../lib/format.ts";
+import { count, decimal, euros, percent, relative, weekly } from "../lib/format.ts";
 import { Change, CompanyLink, RangeChoice, Signed, Status, TextLink } from "../ui/bits.tsx";
 import { SERIES, TimeChart } from "../ui/charts.tsx";
 import { EventList } from "../ui/history.tsx";
@@ -11,9 +11,9 @@ import { Table, type Column } from "../ui/table.tsx";
 const COLUMNS: Column<Schema<"CompanySummary">>[] = [
   { header: "Company", cell: (c) => <CompanyLink company={c} />, sort: (c) => c.name },
   { header: "CEO", cell: (c) => c.ceo.name, sort: (c) => c.ceo.name },
-  { header: "Valuation, NCR", cell: (c) => ncr(c.valuation), sort: (c) => Number(c.valuation), numeric: true },
-  { header: "Revenue, 7 days", cell: (c) => ncr(c.revenue_7d), sort: (c) => Number(c.revenue_7d), numeric: true },
-  { header: "Profit, 7 days", cell: (c) => <Signed value={c.profit_7d}>{ncr(c.profit_7d)}</Signed>, sort: (c) => Number(c.profit_7d), numeric: true },
+  { header: "Valuation", cell: (c) => euros(c.valuation), sort: (c) => Number(c.valuation), numeric: true },
+  { header: "Revenue, 7 days", cell: (c) => euros(c.revenue_7d), sort: (c) => Number(c.revenue_7d), numeric: true },
+  { header: "Profit, 7 days", cell: (c) => <Signed value={c.profit_7d}>{euros(c.profit_7d)}</Signed>, sort: (c) => Number(c.profit_7d), numeric: true },
   { header: "Market share", cell: (c) => percent(c.market_share), sort: (c) => c.market_share, numeric: true },
   { header: "Status", cell: (c) => <Status value={c.established ? c.status : "waiting"} label={c.established ? undefined : "Not founded"} />, sort: (c) => c.status },
 ];
@@ -25,20 +25,20 @@ function Headline({ overview }: { overview: Schema<"EconomyOverview"> }) {
       columns="grid-cols-2 lg:grid-cols-4"
       items={[
         {
-          label: "Company cash", value: ncr(overview.company_capital),
-          detail: <>of {ncr(overview.money_supply)} NCR in circulation</>,
+          label: "Company cash", value: euros(overview.company_capital),
+          detail: <>of {euros(overview.money_supply)} in circulation</>,
         },
         {
-          label: "Economic output, last closed day", value: ncr(latest?.gdp),
-          detail: latest && previous ? <><Change value={relative(latest.gdp, previous.gdp)} /> on the day before</> : "NCR",
+          label: "Economic output, last closed day", value: euros(latest?.gdp),
+          detail: latest && previous ? <><Change value={relative(latest.gdp, previous.gdp)} /> on the day before</> : undefined,
         },
-        { label: "Company revenue, all time", value: ncr(overview.cumulative_revenue), detail: latest ? <>{ncr(latest.company_revenue)} on day {latest.day}</> : "NCR" },
+        { label: "Company revenue, all time", value: euros(overview.cumulative_revenue), detail: latest ? <>{euros(latest.company_revenue)} on day {latest.day}</> : undefined },
         {
-          label: "Company profit, all time", value: <Signed value={overview.cumulative_profit}>{ncr(overview.cumulative_profit)}</Signed>,
-          detail: latest ? <>{ncr(latest.company_profit)} on day {latest.day}</> : "NCR",
+          label: "Company profit, all time", value: <Signed value={overview.cumulative_profit}>{euros(overview.cumulative_profit)}</Signed>,
+          detail: latest ? <>{euros(latest.company_profit)} on day {latest.day}</> : undefined,
         },
         { label: "Active companies", value: `${overview.active_companies} of ${overview.companies}` },
-        { label: "Payments today", value: count(overview.transactions_today), detail: <>worth {ncr(overview.transaction_volume_today)} NCR</> },
+        { label: "Payments today", value: count(overview.transactions_today), detail: <>worth {euros(overview.transaction_volume_today)}</> },
         { label: "Unemployment", value: percent(overview.unemployment) },
         {
           label: "Inflation, 7 days", value: percent(latest && weekly(latest.day, latest.inflation)),
@@ -68,9 +68,8 @@ export function Overview() {
           <Loaded query={overview}>
             {(data) => (
               <p className="mb-2 flex flex-wrap items-baseline gap-x-3">
-                <span className="wide text-3xl leading-none font-semibold">{ncr(data.company_valuation)}</span>
+                <span className="wide text-3xl leading-none font-semibold">{euros(data.company_valuation)}</span>
                 <span className="text-muted">
-                  NCR{" "}
                   {data.latest && data.previous && (
                     <>
                       <Change value={relative(data.latest.company_valuation, data.previous.company_valuation)} /> on day {data.latest.day}
@@ -85,8 +84,8 @@ export function Overview() {
               <TimeChart
                 label="Combined company valuation per day"
                 data={data.days.map((d) => ({ day: d.day, valuation: Number(d.company_valuation) }))}
-                series={[{ key: "valuation", name: "Valuation, NCR", color: SERIES[0] }]}
-                format={ncr}
+                series={[{ key: "valuation", name: "Valuation", color: SERIES[0] }]}
+                format={euros}
                 height={250}
               />
             )}
@@ -104,7 +103,7 @@ export function Overview() {
           <Pane title="The twelve companies" flush>
             <Loaded query={companies}>
               {(rows) => (
-                <Table label="Companies" rows={rows} columns={COLUMNS} rowKey={(c) => c.id} initialSort={{ header: "Valuation, NCR", descending: true }} />
+                <Table label="Companies" rows={rows} columns={COLUMNS} rowKey={(c) => c.id} initialSort={{ header: "Valuation", descending: true }} />
               )}
             </Loaded>
           </Pane>

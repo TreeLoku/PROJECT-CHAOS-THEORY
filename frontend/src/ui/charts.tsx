@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Area, Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { axis, percent } from "../lib/format.ts";
+import { axis, euroAxis, euros, percent, price } from "../lib/format.ts";
 import { Empty } from "./layout.tsx";
 import { Table, type Column } from "./table.tsx";
 
@@ -29,9 +29,9 @@ const TICK = { fill: "var(--color-muted)", fontSize: 12 };
 
 /**
  * Values over virtual days on a single axis, with a tooltip and a table of the same figures.
- * `format` writes a value in full; the axis uses `axisFormat`.
+ * `format` writes a value in full; the axis uses `axisFormat`, by default a short form.
  */
-export function TimeChart({ label, data, series, format, axisFormat = axis, height = 220, zero = false, reference }: {
+export function TimeChart({ label, data, series, format, axisFormat = format === euros || format === price ? euroAxis : axis, height = 220, zero = false, reference }: {
   label: string;
   data: Point[];
   series: Series[];
