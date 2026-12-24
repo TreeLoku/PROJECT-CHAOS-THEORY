@@ -84,7 +84,6 @@ const UNITS: Record<LotKind, number> = {
 const DEPTH: Record<LotKind, number> = {
   studio: 11, outlet: 12, home: 11, garden: 11, workshop: 14, bank: 14, factory: 16, supplier: 16, arcade: 15, city_hall: 15,
 };
-const HEAVY: readonly LotKind[] = ["workshop", "factory", "supplier"];
 
 /** Where each district lies, from north-west (0, 0) to south-east (1, 1). The sea is south, the hills are north. */
 const ANCHORS: Record<string, Point> = {
@@ -107,7 +106,7 @@ function itemsOf(facts: CityFacts, regionId: number, capital: boolean) {
   const centre: Item[] = [{ key: `arcade:${regionId}`, kind: "arcade" }];
   if (capital) centre.push({ key: "city_hall", kind: "city_hall" }, { key: "bank", kind: "bank" });
   // Shops near the square, then studios between homes, then a quieter edge.
-  const light = [...weave(of("outlet"), of("studio"), 1), ...[]];
+  const light = weave(of("outlet"), of("studio"), 1);
   return {
     centre,
     light: weave(light, homes, light.length / Math.max(1, homes.length)),
@@ -231,7 +230,7 @@ export function planCity(facts: CityFacts): Plan {
   const south = Math.max(...nodes.map((n) => n[1]));
   return {
     cols, rows, nodes, cells, lots, benches, canalCol, homes, districts, bounds: { west, east, north, south },
-    places: placesOf(facts, lots, cells, homes, benches),
+    places: placesOf(lots, cells, homes, benches),
   };
 }
 
@@ -279,7 +278,7 @@ function layOut(items: Item[], cell: Cell, side: Side, region: { id: number; key
   const [a, b] = side === "north" ? [cell.build[0], cell.build[1]] : [cell.build[2], cell.build[3]];
   const along = unit(sub(b, a));
   const length = dist(a, b);
-  const out: Point = side === "north" ? [along[1], -along[0]] : [along[1], -along[0]];
+  const out: Point = [along[1], -along[0]];
   const filled = [...items];
   while (unitsOf(filled) < UNITS_PER_SIDE) filled.push({ key: `garden:${cell.index}:${side}:${filled.length}`, kind: "garden" });
   const step = length / UNITS_PER_SIDE;
@@ -334,7 +333,7 @@ function benchesOf(cells: readonly Cell[]): Spot[] {
 export const FLOOR = 3.3;
 
 function placesOf(
-  facts: CityFacts, lots: readonly Lot[], cells: readonly Cell[], homes: ReadonlyMap<string, readonly number[]>, benches: readonly Spot[],
+  lots: readonly Lot[], cells: readonly Cell[], homes: ReadonlyMap<string, readonly number[]>, benches: readonly Spot[],
 ): Plan["places"] {
   const places = new Map<PlaceId, Place & { cell: number; side: Side }>();
   const homeLots = new Map<number, Lot[]>();
@@ -356,7 +355,6 @@ function placesOf(
     if (residents) for (const id of residents) places.set(`home:${id}`, { ...place, id: `home:${id}` });
     places.set(lot.key, { ...place, id: lot.key });
   }
-  void facts;
   return places;
 }
 
