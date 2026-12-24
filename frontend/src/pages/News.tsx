@@ -18,9 +18,9 @@ const CATEGORIES = [
   { value: "bankruptcy", label: "Bankruptcies" },
 ];
 
-/** The engine signs its own articles "template"; any other name is the AI provider that rewrote the text. */
+/** An article is signed with the name of the AI provider only when that provider rewrote it (backend/chaos/agents/news.py). */
 export const author = (article: Pick<Article, "author">) =>
-  article.author === "template" ? "Novara Newswire" : "Novara Newswire, rewritten by AI";
+  article.author === "anthropic" ? "Novara Newswire, rewritten by AI" : "Novara Newswire";
 
 const LEAD_DAYS = 7;
 
