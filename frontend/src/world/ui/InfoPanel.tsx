@@ -4,6 +4,7 @@ import { CompanyLink } from "../../ui/bits.tsx";
 import { Button, Facts } from "../../ui/layout.tsx";
 import type { Selection } from "../contract.ts";
 import type { Resident } from "../data.ts";
+import { useNow } from "../people/now.ts";
 import { actions, useView } from "../store.ts";
 import { CeoPanel } from "./CeoPanel.tsx";
 import { employerText, jobText, placeFacts, placeName, residentActivity, segmentText } from "./facts.ts";
@@ -14,11 +15,12 @@ import { HOUR, moment, useWorldTime } from "./time.ts";
 
 function ResidentPanel({ person, state, clock, status }: HudProps & { person: Resident }) {
   const time = useWorldTime(clock, status, HOUR);
+  const seen = useNow(`resident:${person.id}`, state.city, clock);
   const company = state.city.companies.find((c) => c.id === person.company_id);
   const works = person.employer !== null;
   return (
     <div className="px-3 py-2.5">
-      <p className="mb-1 text-lg">{residentActivity(state, person, time)}</p>
+      <p className="mb-1 text-lg">{seen?.text ?? residentActivity(state, person, time)}</p>
       <Facts
         items={[
           ["Employer", company ? <CompanyLink key="e" company={company} /> : employerText(state.city, person)],

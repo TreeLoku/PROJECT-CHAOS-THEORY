@@ -4,6 +4,7 @@ import { CeoLink, Choice, CompanyLink, Signed, Status } from "../../ui/bits.tsx"
 import { Button, Facts } from "../../ui/layout.tsx";
 import { hourOf } from "../clock.ts";
 import type { FollowMode } from "../contract.ts";
+import { useNow } from "../people/now.ts";
 import { actions, useView } from "../store.ts";
 import { ceoActivity, companyOf, currentVisit, nextVisit, visitsToday, type Ceo, type Visit } from "./facts.ts";
 import type { HudProps } from "./Hud.tsx";
@@ -51,6 +52,7 @@ function Appointment({ visit, current }: { visit: Visit; current: boolean }) {
 /** Everything about one CEO below their name. */
 export function CeoPanel({ id, state: { city: state }, city, clock, status }: HudProps & { id: number }) {
   const time = useWorldTime(clock, status, HOUR);
+  const seen = useNow(`ceo:${id}`, state, clock);
   const ceo = state.ceos.find((c) => c.id === id);
   if (!ceo) return <p className="px-3 py-2.5 text-muted">This CEO is not part of the current world.</p>;
 
@@ -58,16 +60,20 @@ export function CeoPanel({ id, state: { city: state }, city, clock, status }: Hu
   const today = visitsToday(ceo, time);
   const now = currentVisit(ceo, time);
   const next = nextVisit(ceo, time);
-  const destination = (now ?? next)?.place;
+  const going = seen?.going;
+  const destination = going?.place ?? (now ?? next)?.place;
+  // On the street people are seen doing what is planned; a closed company or a CEO busy deciding says more than that.
+  const outOfTheOrdinary = company?.closed_day != null || ceo.status === "thinking";
   const decision = ceo.latest_decision;
   return (
     <>
       <FollowControls ceo={ceo} />
       <div className="px-3 py-2.5">
-        <p className="text-lg">{ceoActivity(state, ceo, time)}</p>
+        <p className="text-lg">{outOfTheOrdinary || !seen ? ceoActivity(state, ceo, time) : seen.text}</p>
+        {now && seen && !outOfTheOrdinary && <p className="text-muted">{now.purpose}</p>}
         {!now && next && <p className="text-muted">Next: {next.purpose}</p>}
         {destination && (
-          <p className="mt-1 text-sm"><span className="text-muted">{now ? "Place: " : "Destination: "}</span><PlaceButton state={state} city={city} place={destination} /></p>
+          <p className="mt-1 text-sm"><span className="text-muted">{now && !going ? "Place: " : "Destination: "}</span><PlaceButton state={state} city={city} place={destination} />{going && <>, {going.byCar ? "by car, " : ""}arrives at {going.arrives}</>}</p>
         )}
         {ceo.mood_event && (
           <p className="mt-2 text-sm">
