@@ -11,15 +11,15 @@ PostgreSQL 17. The schema is defined by the models in `backend/chaos/models` and
 | Money | `entities`, `bank_accounts`, `ledger_accounts`, `journal_entries`, `journal_lines`, `journal_lines_archive`, `ledger_checkpoints`, `transactions`, `loans`, `company_finances` |
 | Business | `companies`, `ceos`, `company_regions`, `products`, `inventory`, `employees`, `customers`, `shareholders`, `investments`, `partnerships`, `proposals`, `relationships` |
 | Agents | `agents`, `company_reports`, `agent_decisions`, `decision_actions`, `agent_memories`, `ai_calls` |
-| History | `events`, `news_articles`, `news_article_events`, `milestones`, `economy_snapshots`, `simulation_ticks`, `audit_logs` |
+| History | `events`, `news_articles`, `news_article_events`, `economy_snapshots`, `simulation_ticks`, `audit_logs` |
 
 Every row belongs to one world. At most one world is live; a reset archives it and creates a new one, so nothing is lost.
 
 ## The ledger
 
 Anything that can own money is an *entity*: a company, a household, a founder, a supplier, the incumbents, the government
-and the bank. A *journal entry* has two or more *lines*, positive for debit and negative for credit, which add up to zero
-in total and for each entity. `ledger_accounts` and `bank_accounts` hold running balances. `transactions` describes each
+and the bank. A *journal entry* has two or more *lines*, each a debit or a credit. Debits equal
+credits in total and for each entity. `ledger_accounts` and `bank_accounts` hold running balances. `transactions` describes each
 cash movement in plain terms.
 
 The application is not trusted to get this right. The database itself

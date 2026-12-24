@@ -86,8 +86,10 @@ def _record_failure(world_id: int, tick: int, error: Exception) -> None:
         row.status, row.error = "failed", f"{type(error).__name__}: {error}"[:2000]
         world.last_error = f"Day {row.day}, hour {row.hour}: {type(error).__name__}"
         limit = get_settings().tick_max_attempts
-        if row.attempts % limit == 0 and world.status == "running":
-            world.status = "halted"  # a person has to look; resuming gives it another round of attempts
+        if row.attempts % limit == 0:  # a person has to look; resuming or stepping gives it another round of attempts
+            world.step_requests = 0
+            if world.status == "running":
+                world.status = "halted"
             cycle.publish(session, {"type": "world", "world_id": world_id})
         else:  # wait a little longer after each failure
             world.next_tick_at = utcnow() + timedelta(seconds=min(60, 2 ** (row.attempts % limit)))
