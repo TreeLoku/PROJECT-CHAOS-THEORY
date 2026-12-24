@@ -31,7 +31,7 @@ class Bench:
     def company(self, index: int = 0) -> Company:
         return list(self.ctx.companies.values())[index]
 
-    def act(self, company: Company, *raw: dict) -> list[DecisionAction]:
+    def act(self, company: Company, *raw: dict, talks: bool = True) -> list[DecisionAction]:
         """Submit a decision the way an agent does, and carry it out."""
         ctx = self.ctx
         agent = ctx.agents[company.id]
@@ -45,9 +45,18 @@ class Bench:
         self.session.add_all(rows)
         self.session.flush()
         actions.carry_out_decisions(ctx)
+        if talks:
+            self.hold_talks()
         decision.day = -decision.id  # lets a test act twice a day
         self.session.flush()
         return rows
+
+    def hold_talks(self) -> None:
+        """Skip to the end of today's meetings, then come back to this hour."""
+        ctx, now = self.ctx, (self.ctx.tick, self.ctx.hour)
+        ctx.tick, ctx.hour = (ctx.day - 1) * 24 + 18, 18
+        actions.hold_meetings(ctx)
+        ctx.tick, ctx.hour = now
 
     def found(self, index: int = 0, region: str = "solhaven", market: str = "food") -> Company:
         company = self.company(index)

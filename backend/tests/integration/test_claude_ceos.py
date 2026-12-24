@@ -272,14 +272,14 @@ def test_a_ceo_cannot_touch_others_or_spend_what_it_does_not_have(claude, world_
             {"type": "discontinue_product", "product_id": victim},
             {"type": "invest_research", "product_id": victim, "amount": 10},
             {"type": "launch_marketing", "amount": round(cash * 3, 2), "message": ""},
-            {"type": "propose_acquisition", "company_id": rival, "amount": round(cash + 1, 2), "message": ""},
+            {"type": "propose_acquisition", "company_id": rival, "amount": round(cash * 3, 2), "message": ""},
             {"type": "pay_dividend", "amount": round(cash / 2, 2)},
             NEVER,
         )
         return said(attacks[ask.ceo])
 
     claude.answer = attack
-    run_until(world_id, 2, 6)
+    run_until(world_id, 2, 18)  # the takeover offers are turned down at their meetings
     assert len(attacks) == 12
     for name, (row, actions) in by_ceo(2).items():
         assert not row.used_fallback and len(actions) == 8

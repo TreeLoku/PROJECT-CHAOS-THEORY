@@ -11,12 +11,13 @@ from typing import Any
 
 from sqlalchemy import func, select
 
-from ..models import Company, DecisionAction, Proposal, Property, Visit
+from ..models import Company, DecisionAction, Product, Property, Proposal, Visit
 from .context import Context
 
 TALKS = ("negotiate_supplier", "propose_partnership", "propose_investment", "propose_acquisition", "visit_business")
-FIRST_HOUR, LAST_HOUR = 9, 17  # when a visit may start; each lasts an hour and leaves an hour to get there
-MAX_VISITS = 4
+FIRST_HOUR, LAST_HOUR = 9, 17  # when a visit may start; each lasts an hour and is followed by two hours to travel in
+TRAVEL = 2
+MAX_VISITS = 3
 NETWORK_PAUSE = 7  # days before another courtesy call builds trust again
 
 OWN_SITE = {
@@ -84,7 +85,7 @@ def _schedule(ctx: Context, plan: Plan | None, busy: dict[int, set[int]], planne
     if plan is None or planned[plan.company.id] >= MAX_VISITS:
         return False
     people = [plan.company.id] + ([plan.other.id] if plan.other else [])
-    hours = [h for h in range(FIRST_HOUR, LAST_HOUR + 1) if not any({h - 1, h, h + 1} & busy[p] for p in people)]
+    hours = [h for h in range(FIRST_HOUR, LAST_HOUR + 1) if all(abs(h - b) > TRAVEL for p in people for b in busy[p])]
     if not hours:
         return False
     start = ctx.rng("visit", ctx.ceos[plan.company.ceo_id].name, planned[plan.company.id]).choice(hours)
@@ -115,13 +116,13 @@ def _talk(ctx: Context, company: Company, action: Any, row: DecisionAction) -> P
         return None
     if action.type == "visit_business" and action.purpose == "observe":
         site = shop(ctx, company, other)
-        return site and Plan(company, "observe", f"See what {other.name} offers", {"property_id": site.id}, row=row)
+        return Plan(company, "observe", f"See what {other.name} offers", {"property_id": site.id}, row=row) if site else None
     site = home_property(ctx, other)
     subject = {
         "propose_partnership": "Propose a partnership to", "propose_investment": "Offer to invest in",
         "propose_acquisition": "Offer to buy", "visit_business": "Get to know the people behind",
     }[action.type]
-    return site and Plan(company, "meeting", f"{subject} {other.name}", {"property_id": site.id}, other=other, row=row)
+    return Plan(company, "meeting", f"{subject} {other.name}", {"property_id": site.id}, other=other, row=row) if site else None
 
 
 def _follow_ups(ctx: Context, done: list) -> list[Plan]:
@@ -140,13 +141,13 @@ def _follow_ups(ctx: Context, done: list) -> list[Plan]:
         elif action.type in ("establish_company", "lease_property", "expand_region") and row.status == "executed":
             leased = [p for p in ctx.leases[company.id] if p.leased_day == ctx.day and (p.kind == "outlet") == (action.type == "expand_region")]
             if leased:
-                site = max(leased, key=lambda p: p.id)
-                plan = Plan(company, "premises", f"Inspect {site.name}", {"property_id": site.id}, row=row)
+                new = max(leased, key=lambda p: p.id)
+                plan = Plan(company, "premises", f"Inspect {new.name}", {"property_id": new.id}, row=row)
         elif action.type == "respond_proposal":
             plan = _answer(ctx, company, action, row)
         elif action.type == "launch_marketing":
-            site = next((p for p in ctx.leases[company.id] if p.kind == "outlet"), None)
-            target = {"property_id": site.id} if site else {"region_id": company.home_region_id}
+            outlet = next((p for p in ctx.leases[company.id] if p.kind == "outlet"), None)
+            target: dict[str, Any] = {"property_id": outlet.id} if outlet else {"region_id": company.home_region_id}
             if company.home_region_id:
                 plan = Plan(company, "campaign", "Follow the campaign on the shop floor", target, row=row)
         elif action.type in OWN_SITE and row.status == "executed":
@@ -195,7 +196,7 @@ def _free_hour(ctx: Context, company: Company) -> Plan | None:
             place = shop(ctx, company, rival)
             assert place is not None
             return Plan(company, "look", f"See what {rival.name} offers", {"property_id": place.id},
-                        outcome=f"Saw {', '.join(f'{p.name} at €{p.price}' for p in ctx.products_of(rival.id)[:3])}"[:600])
+                        outcome=f"Saw {', '.join(f'{_describe(ctx, p)} at €{p.price}' for p in ctx.products_of(rival.id)[:3])}")
         return Plan(company, "look", "See what the established brands ask", {"region_id": company.home_region_id},
                     outcome="Compared the prices in the arcade")
     return Plan(company, "books", "Go over the books", {"property_id": site.id}, outcome=f"€{ctx.cash(company):,.0f} in cash this morning")
@@ -214,22 +215,38 @@ def carry_on(ctx: Context, settle: Callable[[Visit], DecisionAction | None]) -> 
         .order_by(Visit.end_tick, Visit.id)
     ).all()
     for visit_id, start, end in [(v.id, v.start_tick, v.end_tick) for v in visits]:
-        if end <= ctx.tick:
-            visit = ctx.session.get_one(Visit, visit_id)
+        visit = ctx.session.get_one(Visit, visit_id)
+        if ctx.companies[visit.company_id] not in ctx.live_companies:
+            settle(visit)  # refuses what was still open
+            visit.status, visit.outcome = "cancelled", "The company was no longer in business"
+        elif end <= ctx.tick:
             result = visit.result
             if result is None:
                 row = settle(visit)
                 result = result_of(row) if row else "The meeting did not take place"
                 visit = ctx.session.get_one(Visit, visit_id)
+                visit.proposal_id = _offer_made(ctx, visit) if row and row.status == "executed" else None
             visit.status, visit.outcome = "completed", result[:600]
         elif start <= ctx.tick:
-            ctx.session.get_one(Visit, visit_id).status = "under_way"
+            visit.status = "under_way"
+
+
+def _offer_made(ctx: Context, visit: Visit) -> int | None:
+    return ctx.session.scalar(
+        select(func.max(Proposal.id)).where(
+            Proposal.from_company_id == visit.company_id, Proposal.to_company_id == visit.other_company_id, Proposal.day == ctx.day)
+    ) if visit.other_company_id else None
+
+
+def _describe(ctx: Context, product: Product) -> str:
+    """Without the name its maker gave it: outcomes are read by other CEOs and stay in the engine's own words."""
+    return f"{product.tier} {ctx.markets[product.market_id].name.lower()}"
 
 
 def observe(ctx: Context, other: Company) -> str:
     """What anyone in the shop can see and try out."""
     seen = [
-        f"{p.name}: €{p.price}, quality {p.quality:.0f}, {ctx.stock(other.id, product_id=p.id).quantity} in stock, {p.sold_today} sold today"
+        f"{_describe(ctx, p)}: €{p.price}, quality {p.quality:.0f}, {ctx.stock(other.id, product_id=p.id).quantity} in stock, {p.sold_today} sold today"
         for p in ctx.products_of(other.id)
     ]
     return f"{other.name} sells " + "; ".join(seen) if seen else f"{other.name} has nothing on the shelves"

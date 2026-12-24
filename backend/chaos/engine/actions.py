@@ -487,8 +487,9 @@ def _lease(ctx: Context, company: Company, region: Region, kind: str) -> Propert
         raise Refused(f"no vacant {kind} in {region.name}", failed=True)
     deposit = vacant.daily_rent * 3
     _spend(ctx, company, deposit, "rent", "lease_fee", f"Letting fee for {vacant.name}")
+    held = ctx.leases[company.id]  # before the change: a first look afterwards would list the place twice
     vacant.tenant_company_id, vacant.leased_day = company.id, ctx.day
-    ctx.leases[company.id].append(vacant)
+    held.append(vacant)
     ctx.session.flush()
     return vacant
 
