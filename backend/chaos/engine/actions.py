@@ -5,7 +5,6 @@ pay for it, then posts through the ledger. A refused action changes nothing."""
 
 import logging
 import math
-import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
@@ -177,7 +176,7 @@ def _check_price(ctx: Context, market: Market, price: Decimal) -> None:
 def _own_words(ctx: Context, name: str, *prose: str) -> None:
     """Companies trade under their own name and say nothing about real companies."""
     for real in sorted(ctx.real_names):
-        if re.search(rf"(?<!\w){re.escape(real)}(?!\w)", name, re.IGNORECASE) or any(names_one(text, [real]) for text in prose):
+        if names_one(name, [real], strict=True) or any(names_one(text, [real]) for text in prose):
             raise Refused(f"{real} is the name of an existing company; use your own words")
 
 
