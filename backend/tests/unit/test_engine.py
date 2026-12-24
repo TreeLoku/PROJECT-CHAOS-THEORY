@@ -25,6 +25,7 @@ from chaos.ledger.archive import archive_lines
 from chaos.ledger.service import reconcile
 from chaos.models import (
     Company,
+    CompanyFinance,
     Customer,
     Employee,
     Event,
@@ -49,6 +50,20 @@ def shop_all_day(bench):
 def stock_up(bench, company, product, units):
     product.production_target = units
     production.run_production(bench.ctx)
+
+
+def closed_day(bench, company, day, net_profit, taxes="0"):
+    """The statement of a day that is already closed, with only the figures corporate tax looks at."""
+    unused = (
+        "revenue", "cost_of_goods", "wages", "rent", "marketing", "research", "other_expenses", "interest", "other_income",
+        "cash", "inventory_value", "investments_value", "other_assets", "total_assets", "loans", "payables",
+        "total_liabilities", "equity", "valuation",
+    )
+    bench.session.add(CompanyFinance(
+        world_id=bench.world.id, company_id=company.id, day=day, net_profit=Decimal(net_profit), taxes=Decimal(taxes),
+        **dict.fromkeys(unused, ZERO),
+    ))
+    bench.session.flush()
 
 
 # Actions
@@ -384,6 +399,49 @@ def test_a_company_can_recover(bench):
     closing.close_operating_costs(bench.at(3, 22))
     insolvency.assess(bench.ctx, company)
     assert (company.status, company.days_in_arrears) == ("active", 0)
+
+
+# Corporate tax
+
+
+def test_corporate_tax_follows_profit_after_earlier_losses(bench, books_balance):
+    company = bench.found()
+    bench.world.corporate_tax_rate = Decimal("0.20")
+    # All rows exist from the start, so a week that reaches one day too far in either direction gives a wrong tax.
+    closed_day(bench, company, 6, "-300")
+    closed_day(bench, company, 7, "800", taxes="200")  # 1,000 before tax, on the first day of the second week
+    closed_day(bench, company, 14, "360", taxes="140")  # 500 before tax, on the first day of the third week
+    for day, taxes_so_far, loss_left in ((7, 0, 300), (14, 140, 0), (21, 240, 0)):
+        closing.close_interest_and_tax(bench.at(day, 22))
+        assert bench.ctx.ledger.balance(company.entity_id, "taxes") == taxes_so_far
+        assert company.tax_loss_carryforward == loss_left
+    books_balance()
+    paid = bench.session.execute(
+        select(Transaction.payer_entity_id, Transaction.payee_entity_id, func.sum(Transaction.amount))
+        .where(Transaction.kind == "corporate_tax")
+        .group_by(Transaction.payer_entity_id, Transaction.payee_entity_id)
+    ).one()
+    assert tuple(paid) == (company.entity_id, bench.ctx.government, Decimal(240))
+
+
+def test_unpaid_corporate_tax_is_owed_and_charged_once(bench, books_balance):
+    company = bench.found()
+    bench.world.corporate_tax_rate = Decimal("0.20")
+    closed_day(bench, company, 6, "1000")
+    ctx = bench.at(7, 22)
+    ctx.pay(company.entity_id, ctx.general, ctx.cash(company), "operations", "revenue", "test", "spend all")
+    closing.close_interest_and_tax(ctx)
+    assert ctx.ledger.owed(company.entity_id, "tax_overdue") == 200
+    assert ctx.ledger.balance(company.entity_id, "taxes") == 200
+    assert company.status == "distressed"
+    bench.grant(company, "5000")
+    ctx = bench.at(8, 22)
+    closing.close_operating_costs(ctx)
+    closing.close_interest_and_tax(ctx)
+    assert ctx.ledger.owed(company.entity_id, "tax_overdue") == 0
+    assert ctx.ledger.balance(company.entity_id, "taxes") == 200  # settling the debt is not a second expense
+    assert company.status == "active"
+    books_balance()
 
 
 # World
