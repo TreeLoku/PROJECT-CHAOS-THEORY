@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased: the living world
+
+**Added**
+* CEOs have a day: every decision that needs a talk or a trip becomes a visit with a place, a time and a recorded outcome.
+* A new decision, `visit_business`: look around at a rival, or get to know its CEO.
+
+**Changed**
+* Supplier contracts and offers to other companies take effect at the end of the meeting, no longer at 06.
+* Existing worlds continue; they start visiting on their next morning.
+
+**Fixed**
+* A company that leased a place could, in that same hour, hire as if it had leased it twice.
+
 ## 0.2.0: euros and real companies
 
 **Changed**

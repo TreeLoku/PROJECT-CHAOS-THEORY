@@ -53,6 +53,20 @@ Money is in euros, always in whole cents. Novara's euros are play money.
   half of the promise was bought, and refuses a new one for 30 days.
 * **Overheads**: €14 a day, €3 per employee and 0.3% of the value of stock.
 
+## Visits and meetings
+
+* Orders inside a company are carried out at 06. **Talks need a visit**: a supplier contract, or an offer of a partnership, stake or
+  takeover, takes effect when the CEO's visit ends, and is checked again then. If the money or the other company is gone by that
+  time, the action fails.
+* At most 3 visits a day, between 09 and 18, one hour each, with at least two hours between them. Both CEOs are present at a
+  meeting. A talk for which no shared hour is left is settled in writing at 06.
+* Other decisions lead to a visit too: to the bank after a loan request, city hall after opening a market, new premises, a campaign,
+  or the company's own site. Those visits show what was already carried out and change nothing.
+* A CEO can also choose to visit another company (`visit_business`). Looking around shows prices, quality, stock and today's sales,
+  as anyone in the shop could see. A courtesy call adds 2 trust, once in seven days for each company called on.
+* A CEO without a reason to go out looks at a rival's shop or goes over the books. That is only recorded.
+* If a company closes during the day, the rest of its visits are cancelled.
+
 ## Work
 
 * People accept a job at or above their expectation. Employees of incumbents move for 12% more. Hiring costs €40 each. Salaries

@@ -555,10 +555,18 @@ def test_allocate_is_exact_and_never_negative(total, weights):
     assert sum(parts) == total and min(parts) >= 0
 
 
+def test_a_new_lease_counts_once_for_the_staff_it_can_hold(bench):
+    company = bench.found()
+    held = [p.id for p in bench.at(2, 6).leases[company.id]]
+    bench.at(3, 6)  # a new hour, in which nobody has looked at the leases yet
+    bench.act(company, {"type": "lease_property", "kind": "workshop"})
+    assert len(bench.ctx.leases[company.id]) == len({p.id for p in bench.ctx.leases[company.id]}) == len(held) + 1
+
+
 def test_a_bankruptcy_with_only_cents_left_does_not_stop_the_world(bench, books_balance):
     company = bench.found()
-    bench.act(company, {"type": "lease_property", "region": "solhaven", "kind": "factory"},
-              {"type": "hire", "role": "production", "count": 25, "daily_salary": "150"})
+    bench.act(company, {"type": "lease_property", "kind": "workshop"},
+              {"type": "hire", "role": "production", "count": 12, "daily_salary": "150"})
     ctx = bench.ctx
     ctx.pay(company.entity_id, ctx.general, ctx.cash(company), "marketing", "revenue", "marketing", "Spent it all")
     closing.close_operating_costs(ctx)

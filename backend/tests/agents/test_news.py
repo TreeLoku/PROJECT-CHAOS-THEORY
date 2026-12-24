@@ -167,7 +167,9 @@ def test_polish_is_off_by_default_and_over_budget(session, world):
 def test_polish_survives_failures(session, world):
     assert news.polish(world.id, 2, settings=settings(), claude=FakeClaude(RuntimeError("boom"))) == 0
     assert news.polish(world.id, 2, settings=settings(), claude=FakeClaude(reply(None, "timed out"))) == 0
-    assert session.scalars(select(AiCall).where(AiCall.world_id == world.id)).one().error == "timed out"
+    crashed, failed = session.scalars(select(AiCall).where(AiCall.world_id == world.id).order_by(AiCall.id))
+    assert crashed.usage_estimated and crashed.cost_usd > 0  # it may have been billed
+    assert failed.error == "timed out" and not failed.usage_estimated
 
 
 def test_budget_counts_day_tokens_lifetime_cost_and_reservations(session, world):

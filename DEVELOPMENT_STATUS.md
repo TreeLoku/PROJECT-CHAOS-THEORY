@@ -6,6 +6,14 @@ Last updated: 24 December 2026, version 0.2.0.
 it for 100 virtual days; longer runs come next. The part of generation 4 that calls Claude is built and tested against a
 stand-in, but **has never run against the real API**, because no key was available.
 
+**Generation 10 (the living 3D world) is being built.** Finished: the simulation behind it. CEO decisions become visits with a place,
+a time and a recorded outcome, and talks with suppliers and other companies take effect at the end of the meeting.
+
+| Check of the visits | Result |
+|---|---|
+| 60 virtual days, seeds 11, 12 and 13 | books reconciled; 10, 12 and 11 companies left; about 1,000 visits each; no decision or visit left open |
+| A world of the previous version, upgraded at noon on day 11 and continued for 16 days | books reconciled; visits began the next morning |
+
 ## Works and is tested
 
 * A world of 12 companies, 600 residents, 5 regions and 10 markets, that runs without a person and survives crashes.

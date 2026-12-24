@@ -2,6 +2,7 @@
 
 import argparse
 import logging
+import math
 import sys
 import time
 from pathlib import Path
@@ -95,6 +96,13 @@ def archive(keep_days: int) -> None:
             print(f"moved {archive_lines(session, world.id, keep_days):,} journal lines")
 
 
+def _dollars(text: str) -> float:
+    value = float(text)
+    if not (math.isfinite(value) and value > 0):
+        raise argparse.ArgumentTypeError("must be a positive amount")
+    return value
+
+
 def main() -> None:
     logging.basicConfig(level=get_settings().log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     parser = argparse.ArgumentParser(prog="chaos", description=__doc__)
@@ -113,7 +121,7 @@ def main() -> None:
     commands.add_parser("archive", help="move old journal lines to the archive").add_argument("--keep-days", type=int, default=365)
     check = commands.add_parser("ai-check", help="test the CEOs with real AI requests in a separate world, under a spending cap")
     check.add_argument("--days", type=int, default=2, choices=range(1, 8), help="virtual days; the second shows memory at work")
-    check.add_argument("--max-cost", type=float, default=3.0, help="US dollars that may be spent at most")
+    check.add_argument("--max-cost", type=_dollars, default=3.0, help="US dollars that may be spent at most")
     check.add_argument("--model", help="another model than CHAOS_CEO_MODEL")
     args = parser.parse_args()
     if args.command == "migrate":
