@@ -1,0 +1,101 @@
+name: Tests
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * *"  # the nightly run adds the 100-day stress test
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services: &postgres
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: chaos
+          POSTGRES_PASSWORD: chaos
+          POSTGRES_DB: chaos
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U chaos" --health-interval 3s --health-timeout 3s --health-retries 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with: {python-version: "3.12", enable-cache: true}
+      - run: uv sync --locked
+      - name: Lint
+        run: uv run ruff check .
+      - name: Type check
+        if: ${{ !cancelled() }}
+        run: uv run mypy chaos
+      - name: Tests
+        if: ${{ !cancelled() }}
+        run: uv run pytest --durations=10
+      - name: Known vulnerabilities in dependencies
+        if: ${{ !cancelled() }}
+        run: |
+          uv export --locked --no-dev --no-emit-project --format requirements-txt > /tmp/requirements.txt
+          uvx pip-audit --requirement /tmp/requirements.txt --disable-pip
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with: {node-version: 22}
+      - name: Lint, test and build
+        if: hashFiles('frontend/package-lock.json') != ''
+        working-directory: frontend
+        run: |
+          npm ci --no-fund
+          npm run lint
+          npm test
+          npm run build
+          npm audit --omit=dev --audit-level=high
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - name: Start everything and check that it runs by itself
+        if: hashFiles('frontend/package-lock.json') != '' && hashFiles('backend/chaos/worker/runner.py') != ''
+        run: python3 docker/smoke_test.py
+      - name: Logs
+        if: failure()
+        run: docker compose logs --no-color --tail 200
+        env: {POSTGRES_PASSWORD: unused, CHAOS_ADMIN_TOKEN: unused}
+
+  stress:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services: *postgres
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with: {python-version: "3.12", enable-cache: true}
+      - run: uv sync --locked
+      - name: 100 virtual days
+        run: uv run pytest -m stress tests/stress -s
