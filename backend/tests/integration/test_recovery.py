@@ -14,8 +14,7 @@ from sqlalchemy import func, select, text
 from chaos.db import get_engine, transaction
 from chaos.ledger.service import reconcile
 from chaos.models import AgentDecision, Company, SimulationTick, World
-
-runner = pytest.importorskip("chaos.worker.runner")
+from chaos.worker import runner
 
 LOOP = "import sys; from chaos.worker.runner import run_next_tick\nwhile True: run_next_tick(int(sys.argv[1]))"
 

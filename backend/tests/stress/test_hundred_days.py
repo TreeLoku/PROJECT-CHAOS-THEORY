@@ -15,9 +15,8 @@ from sqlalchemy import select, text
 from chaos.db import transaction
 from chaos.ledger.service import reconcile
 from chaos.models import World
+from chaos.worker import runner
 from chaos.world.genesis import create_world
-
-runner = pytest.importorskip("chaos.worker.runner")
 
 DAYS = int(os.environ.get("STRESS_DAYS", "100"))
 POPULATION = int(os.environ.get("STRESS_POPULATION", "600"))
