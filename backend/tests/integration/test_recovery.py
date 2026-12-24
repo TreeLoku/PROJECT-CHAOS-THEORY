@@ -14,7 +14,7 @@ from sqlalchemy import func, select, text
 from chaos.db import get_engine, transaction
 from chaos.ledger.service import reconcile
 from chaos.models import AgentDecision, Company, SimulationTick, World
-from chaos.worker import runner
+from chaos.worker import main, runner
 
 LOOP = "import sys; from chaos.worker.runner import run_next_tick\nwhile True: run_next_tick(int(sys.argv[1]))"
 
@@ -148,3 +148,18 @@ def test_companies_get_founded_without_human_help(world_id):
         assert s.scalar(select(func.count()).select_from(Company).where(Company.established)) == 12
         assert s.scalar(text("select count(*) from transactions where kind = 'sale'")) > 0
     assert_history_is_sound(world_id)
+
+
+def test_a_failing_step_stays_queued_until_the_limit(world_id, monkeypatch):
+    def broken(*_):
+        raise RuntimeError("broken")
+
+    set_world(world_id, status="paused", step_requests=24)
+    monkeypatch.setattr(runner.cycle, "run_tick", broken)
+    queued = []
+    for _ in range(5):
+        assert main.advance() is False
+        with transaction() as s:
+            queued.append(s.get_one(World, world_id).step_requests)
+    assert queued == [24, 24, 24, 24, 0]
+    assert main.advance() is False  # nothing is due any more

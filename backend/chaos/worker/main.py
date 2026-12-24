@@ -47,11 +47,12 @@ def advance() -> bool:
     ran = run_next_tick(world_id)
     with transaction() as session:
         world = session.get(World, world_id, with_for_update=True)
-        if world is None:
+        if world is None or not ran:  # a failed step stays queued; the runner decides when to give up
             return ran
+        world.worker_heartbeat = utcnow()  # at high speed the ticks leave the heartbeat thread little room
         if stepping:
             world.step_requests = max(0, world.step_requests - 1)
-        elif ran:
+        else:
             interval = timedelta(seconds=60 / world.speed)
             # Keep a steady beat, but never try to catch up on time lost to downtime or slow AI calls.
             world.next_tick_at = max((planned or utcnow()) + interval, utcnow() if interval.total_seconds() < 1 else utcnow() - interval)
@@ -63,10 +64,12 @@ def _heartbeat(stop: threading.Event) -> None:
     while not stop.is_set():
         try:
             with transaction() as session:
-                session.execute(
+                beat = session.execute(
                     text("update worlds set worker_heartbeat = now() where id = "
-                         "(select id from worlds where status <> 'archived' order by id desc limit 1 for update skip locked)")
-                )
+                         "(select id from worlds where status <> 'archived' order by id desc limit 1 for update skip locked) returning id")
+                ).first()
+            stop.wait(HEARTBEAT_SECONDS if beat else 1)
+            continue
         except Exception:
             log.exception("heartbeat failed")
         stop.wait(HEARTBEAT_SECONDS)
