@@ -48,7 +48,7 @@ def provider(*responses, model="claude-opus-5-6"):
     client = anthropic.Anthropic(
         api_key=KEY, max_retries=0, http_client=anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(handle))
     )
-    return ClaudeCeoProvider(settings, ClaudeJson(settings, client)), seen
+    return ClaudeCeoProvider(settings, ClaudeJson(settings, client, sleep=lambda seconds: None)), seen
 
 
 def api_error(status, text, kind="invalid_request_error"):
@@ -96,10 +96,7 @@ def test_malformed_json_is_an_error(text):
         api_error(403, "no access", "permission_error"),
         api_error(404, "model: nope", "not_found_error"),
         api_error(400, "credit balance is too low"),
-        api_error(429, "slow down", "rate_limit_error"),
-        api_error(529, "overloaded", "overloaded_error"),
         httpx2.ReadTimeout("slow"),
-        httpx2.ConnectError(f"refused {KEY}"),
     ],
 )
 def test_failures_never_raise_or_leak_the_key(failure):
@@ -108,6 +105,25 @@ def test_failures_never_raise_or_leak_the_key(failure):
     assert reply.data is None and reply.retryable is False
     assert len(seen) == 1
     assert "sk-ant" not in reply.error and "secret" not in reply.error
+
+
+@pytest.mark.parametrize(
+    "busy", [api_error(429, "slow down", "rate_limit_error"), api_error(529, "overloaded", "overloaded_error"), httpx2.ConnectError(f"refused {KEY}")]
+)
+def test_a_busy_api_is_tried_again_for_a_limited_time(busy):
+    ceo, seen = provider(busy, busy, (200, message(json.dumps(ANSWER))))
+    assert ceo.decide(BRIEF).data and len(seen) == 3
+    ceo, seen = provider(*[busy] * 30)
+    reply = ceo.decide(BRIEF)
+    assert reply.data is None and not reply.retryable and 3 < len(seen) < 15
+    assert "sk-ant" not in reply.error and "secret" not in reply.error
+    assert (reply.input_tokens, reply.cost_usd, reply.usage_estimated) == (0, 0, False)
+
+
+def test_without_a_key_nothing_is_sent_and_the_reason_is_plain():
+    for key in (None, "", "  "):
+        reply = ClaudeCeoProvider(Settings(_env_file=None, anthropic_api_key=key)).decide(BRIEF)
+        assert reply.error == "no API key is set (CHAOS_ANTHROPIC_API_KEY)" and not reply.retryable
 
 
 def test_refused_schema_is_dropped_once_and_remembered():
@@ -121,7 +137,8 @@ def test_refused_schema_is_dropped_once_and_remembered():
 
 def test_an_abandoned_call_counts_at_its_worst_case():
     lost = provider(httpx2.ReadTimeout("slow"))[0].decide(BRIEF)
-    never_made = provider(httpx2.ConnectError("refused"))[0].decide(BRIEF)
+    never_made = provider(*[httpx2.ConnectError("refused")] * 30)[0].decide(BRIEF)
+    assert (lost.usage_estimated, never_made.usage_estimated) == (True, False)
     assert lost.output_tokens >= 16000 and lost.cost_usd > Decimal("0.3")
     assert (never_made.output_tokens, never_made.cost_usd) == (0, 0)
 

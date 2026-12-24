@@ -165,13 +165,17 @@ def _polish(world_id: int, day: int, settings: Settings, claude: ClaudeJson | No
     reply = (claude or ClaudeJson(settings)).complete(
         [SYSTEM], prompt, SCHEMA, model=settings.news_model, effort=settings.news_effort, max_tokens=MAX_OUTPUT_TOKENS
     )
+    if not reply.sent:
+        return 0
     accepted = {i: texts for i, texts in accept(sources, reply.data).items() if not names_one(" ".join(texts), real)}
     with transaction() as session:
         session.add(
             AiCall(
                 world_id=world_id, agent_id=agent_id, day=day, category="news", provider=reply.provider,
                 model=reply.model, ok=reply.error is None, error=reply.error, input_tokens=reply.input_tokens,
-                output_tokens=reply.output_tokens, cost_usd=reply.cost_usd, latency_ms=reply.latency_ms,
+                output_tokens=reply.output_tokens, cache_read_tokens=reply.cache_read_tokens,
+                cache_write_tokens=reply.cache_write_tokens, cost_usd=reply.cost_usd, usage_estimated=reply.usage_estimated,
+                latency_ms=reply.latency_ms,
             )
         )
         for article_id, (headline, body) in accepted.items():

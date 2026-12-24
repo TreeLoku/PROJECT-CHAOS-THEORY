@@ -113,6 +113,8 @@ class AiSettings(BaseModel):
     ceo_effort: str
     news_effort: str
     ai_news: bool
+    ceo_think_every_days: int = Field(description="1 is a new decision every virtual day")
+    ai_fallback: str = Field(description="What a CEO does when its AI request fails: mock or hold")
     max_output_tokens: int
     timeout_seconds: float
     max_attempts: int
@@ -382,6 +384,31 @@ class ActionOut(BaseModel):
     detail: str
 
 
+Source = Literal["ai", "mock", "cached", "fallback"]
+
+
+class AiUsage(BaseModel):
+    """Real requests to an AI provider. Assumed figures belong to requests that timed out: the provider reported no usage,
+    so a worst case is held against the budget. They are never part of the actual figures."""
+
+    requests: int
+    failed: int
+    input_tokens: int = Field(description="Reported by the provider, cached tokens included")
+    output_tokens: int
+    cache_read_tokens: int
+    cache_write_tokens: int
+    cost_usd: Decimal = Field(description="Reported tokens at list prices")
+    latency_ms: int = Field(description="All requests together")
+    assumed_requests: int
+    assumed_tokens: int
+    assumed_cost_usd: Decimal
+
+
+class DecisionUsage(AiUsage):
+    provider: str
+    model: str
+
+
 class DecisionOut(Out):
     id: int
     ceo: CeoRef
@@ -394,7 +421,9 @@ class DecisionOut(Out):
     risk_assessment: str
     provider: str
     model: str
-    used_fallback: bool
+    source: Source = Field(description="ai: a real model answered. mock: the offline strategist, as configured. "
+                                       "cached: the CEO kept to its last real decision. fallback: real AI failed or had no budget")
+    usage: DecisionUsage | None = Field(description="Null when no real AI was asked, so there is nothing to report")
     error: ErrorType
     latency_ms: int
     outcome_score: float | None
@@ -457,30 +486,35 @@ class AgentOut(BaseModel):
     status_since: datetime | None
     last_decision_day: int | None
     last_decision_status: str | None
+    last_decision_source: Source | None
     last_latency_ms: int | None
 
 
-class ProviderUsage(BaseModel):
+class ProviderUsage(DecisionUsage):
+    category: str
+
+
+class AiMode(BaseModel):
+    """Who takes the decisions now, judged by the configuration and by what the last requests did."""
+
+    mode: Literal["mock", "no_key", "budget_reached", "failing", "waiting", "active"]
     provider: str
     model: str
-    category: str
-    calls: int
-    failures: int
-    input_tokens: int
-    output_tokens: int
-    cost_usd: Decimal
-    average_latency_ms: float
+    think_every_days: int
+    fallback: str
+    last_error: ErrorType
 
 
 class AgentActivityOut(BaseModel):
     agents: list[AgentOut]
     decisions_by_status: dict[str, int]
     actions_by_status: dict[str, int]
-    fallback_decisions: int
-    usage: list[ProviderUsage]
-    tokens_today: int
+    ai: AiMode
+    decisions_by_source: dict[Source, int]
+    total: AiUsage = Field(description="Every real AI request of this world. The offline strategist is not one")
+    usage: list[ProviderUsage] = Field(description="The same per model and purpose")
+    tokens_today: int = Field(description="What counts for the budget: actual plus assumed")
     daily_token_budget: int
-    cost_total_usd: Decimal
     total_cost_budget_usd: float
     recent_decisions: list[DecisionOut]
 

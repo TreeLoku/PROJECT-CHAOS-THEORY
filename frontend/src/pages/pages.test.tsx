@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../App.tsx";
 import { togglePick } from "./Leaderboard.tsx";
+import { modeText } from "./AgentActivity.tsx";
 import { brandRows } from "./Marketplace.tsx";
 import { author } from "./News.tsx";
 import { fraction } from "./Settings.tsx";
@@ -13,9 +14,13 @@ const status = {
   id: 1, name: "Novara", status: "paused", current_tick: -1, day: 1, hour: 0, speed: 1, next_tick_at: null, step_requests: 0,
   last_error: null, worker_heartbeat: null, worker_alive: false, last_closed_day: null,
 };
+const noUsage = {
+  requests: 0, failed: 0, input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0, cost_usd: "0", latency_ms: 0,
+  assumed_requests: 0, assumed_tokens: 0, assumed_cost_usd: "0",
+};
 const world = { seed: 7, population: 600, speed: 1, sales_tax_rate: "0.0800", corporate_tax_rate: "0.2000", base_interest_rate: "0.000600" };
 const ai = {
-  provider: "mock", api_key_configured: false, ceo_model: "a", news_model: "b", ceo_effort: "low", news_effort: "low", ai_news: false,
+  provider: "mock", api_key_configured: false, ceo_model: "a", news_model: "b", ceo_effort: "low", news_effort: "low", ai_news: false, ceo_think_every_days: 1, ai_fallback: "mock",
   max_output_tokens: 1, timeout_seconds: 1, max_attempts: 1, concurrency: 1, daily_token_budget: 1, total_cost_budget_usd: 1,
 };
 
@@ -39,8 +44,10 @@ beforeEach(() => {
       transactions_today: 0, transaction_volume_today: "0", latest: null, previous: null,
     },
     "/agents/activity": {
-      agents: [], decisions_by_status: {}, actions_by_status: {}, fallback_decisions: 0, usage: [], tokens_today: 0,
-      daily_token_budget: 1, cost_total_usd: "0", total_cost_budget_usd: 1, recent_decisions: [],
+      agents: [], decisions_by_status: {}, actions_by_status: {}, usage: [], tokens_today: 0,
+      ai: { mode: "mock", provider: "mock", model: "a", think_every_days: 1, fallback: "mock", last_error: null },
+      decisions_by_source: { ai: 0, mock: 0, cached: 0, fallback: 0 }, total: noUsage,
+      daily_token_budget: 1, total_cost_budget_usd: 1, recent_decisions: [],
     },
   };
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
@@ -220,4 +227,38 @@ it("lists the unnamed brands only where they sold something or no brand has a na
   expect(names([brand], "0.00")).toEqual(["A"]);
   expect(names([brand], "3.00")).toEqual(["A", "Other established brands"]);
   expect(names([], "0.00")).toEqual(["Other established brands"]);
+});
+
+const decision = (id: number, source: string, usage: object | null) => ({
+  id, source, usage, day: id, status: "executed", decision_type: "hold", reasoning_summary: `Reason ${id}`, expected_outcome: "", risk_assessment: "low",
+  provider: "mock", model: source === "ai" ? "claude-x" : "strategist-1", error: null, latency_ms: 0, outcome_score: null, outcome_summary: null,
+  created_at: "2026-01-01T00:00:00Z", actions: [], ceo: { id: 1, name: "Ada", archetype: "x" }, company: { id: 1, name: "Co", status: "active" },
+});
+
+it("never lets a stand-in pass for a real model", async () => {
+  const used = { ...noUsage, provider: "anthropic", model: "claude-x", requests: 1, input_tokens: 1200, output_tokens: 340, cost_usd: "0.0116", latency_ms: 8400 };
+  const lost = { ...used, failed: 1, input_tokens: 0, output_tokens: 0, cost_usd: "0", assumed_requests: 1, assumed_tokens: 21000, assumed_cost_usd: "0.5" };
+  answers["/agents/activity"] = {
+    ...(answers["/agents/activity"] as object), decisions_by_source: { ai: 1, mock: 1, cached: 1, fallback: 1 },
+    recent_decisions: [decision(1, "ai", used), decision(2, "mock", null), decision(3, "cached", null), decision(4, "fallback", lost)],
+  };
+  open("/agents");
+  const text = async (id: number) => (await screen.findByText(`Reason ${id}`)).closest("article")?.textContent ?? "";
+  expect(await text(1)).toContain("Decided by claude-x through the Anthropic API. 1 request, processing time 8.4 s. Tokens: 1,200 in, 340 out. Estimated cost $0.0116.");
+  for (const id of [2, 3]) {
+    expect(await text(id)).toContain("Tokens and API cost: not applicable.");
+    expect(await text(id)).not.toMatch(/claude|\$/);
+  }
+  expect(await text(4)).toContain("gave no usable answer, so the configured fallback applied");
+  expect(await text(4)).toContain("up to 21,000 tokens and $0.5000 assumed for the budget");
+  expect(await text(4)).not.toContain("Estimated cost");
+});
+
+it("says at the top who decides now", () => {
+  const ai = { provider: "anthropic", model: "claude-x", think_every_days: 3, fallback: "hold", last_error: "rate limited" };
+  expect(modeText({ ...ai, mode: "mock" }).title).toContain("No real AI is active");
+  expect(modeText({ ...ai, mode: "no_key" }).title).toBe("Real AI is configured, but no key is set.");
+  expect(modeText({ ...ai, mode: "budget_reached" }).title).toBe("The AI budget is reached.");
+  expect(modeText({ ...ai, mode: "failing" }).text).toBe("Last error: rate limited. CEOs without an answer change nothing that day.");
+  expect(modeText({ ...ai, mode: "active" }).text).toContain("once per 3 virtual days");
 });
