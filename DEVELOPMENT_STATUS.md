@@ -6,8 +6,15 @@ Last updated: 24 December 2026, version 0.2.0.
 it for 100 virtual days; longer runs come next. The part of generation 4 that calls Claude is built and tested against a
 stand-in, but **has never run against the real API**, because no key was available.
 
-**Generation 10 (the living 3D world) is being built.** Finished: the simulation behind it. CEO decisions become visits with a place,
-a time and a recorded outcome, and talks with suppliers and other companies take effect at the end of the meeting.
+**Generation 10 (the living 3D world) is being built**, in the steps of [docs/WORLD_3D.md](docs/WORLD_3D.md).
+
+| Step | State |
+|---|---|
+| 10A Foundation, 10B Buildings and districts | criteria met; covered by tests on cities of 60, 600 and 4,000 residents |
+| 10C Characters, 10D Following a CEO | work in the running app: list, panel and link start following; close and cinematic camera |
+| 10E Autonomous activities | trips, meetings and their outcomes come from `visits`; vans from booked purchases |
+| 10F Living city | day and night, traffic, smoke, deliveries, purchases and events follow the simulation |
+| 10G Optimisation and polish | draw calls (250) and triangles (2.2 million) stay under the limits; memory was level while 5 virtual days ran in 3 minutes. The frame rate has only been seen without a graphics card, and a run of hours is still to do |
 
 | Check of the visits | Result |
 |---|---|
