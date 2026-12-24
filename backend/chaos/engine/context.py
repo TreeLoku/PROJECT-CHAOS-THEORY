@@ -16,6 +16,7 @@ from ..models import (
     Ceo,
     Company,
     CompanyRegion,
+    Customer,
     Employee,
     Entity,
     Event,
@@ -42,6 +43,12 @@ class Context:
         self.session, self.world, self.tick = session, world, tick
         self.day, self.hour = tick // 24 + 1, tick % 24
         self.ledger = Ledger(session, world.id, tick, self.day)
+
+    def forget(self) -> None:
+        """Drop cached rows after a savepoint was rolled back; they reload from the database."""
+        for name, attribute in vars(type(self)).items():
+            if isinstance(attribute, cached_property):
+                self.__dict__.pop(name, None)
 
     def rng(self, *scope: object) -> random.Random:
         return rng_for(self.world.seed, self.tick, *scope)
@@ -164,6 +171,12 @@ class Context:
         for e in self._all(Employee, Employee.company_id.is_not(None)):
             grouped[e.company_id].append(e)
         return grouped
+
+    @cached_property
+    def households(self) -> dict[int, int]:
+        """Entity id by customer id."""
+        rows = self.session.execute(select(Customer.id, Customer.entity_id).where(Customer.world_id == self.world.id))
+        return {customer_id: entity_id for customer_id, entity_id in rows}
 
     @cached_property
     def company_regions(self) -> dict[int, set[int]]:
