@@ -101,7 +101,7 @@ def get_markets(session: Db, world: LiveWorld) -> list[MarketOut]:
     last = last_closed_day(session, world.id) or 0
     history: dict[int, list[MarketDay]] = defaultdict(list)
     for row in session.scalars(
-        select(MarketPrice).where(MarketPrice.world_id == world.id, MarketPrice.day > last - 30).order_by(MarketPrice.day)
+        select(MarketPrice).where(MarketPrice.world_id == world.id, MarketPrice.day.between(last - 29, last)).order_by(MarketPrice.day)
     ):
         history[row.market_id].append(MarketDay.model_validate(row))
 

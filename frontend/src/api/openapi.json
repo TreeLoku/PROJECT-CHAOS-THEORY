@@ -7,8 +7,17 @@
       "title": "Detail",
       "type": "string"
      },
+     "names": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "description": "Names for the ids in `parameters`, by parameter",
+      "title": "Names",
+      "type": "object"
+     },
      "parameters": {
       "additionalProperties": true,
+      "description": "As the CEO wrote them, unvalidated",
       "title": "Parameters",
       "type": "object"
      },
@@ -29,6 +38,7 @@
      "position",
      "type",
      "parameters",
+     "names",
      "status",
      "detail"
     ],
@@ -1188,6 +1198,7 @@
         "type": "null"
        }
       ],
+      "description": "Kind of error; details are in the server log",
       "title": "Error"
      },
      "expected_outcome": {
@@ -2134,7 +2145,8 @@
        {
         "type": "null"
        }
-      ]
+      ],
+      "description": "The last closed day"
      },
      "name": {
       "title": "Name",
@@ -2889,7 +2901,7 @@
    "SettingsOut": {
     "properties": {
      "admin_enabled": {
-      "description": "False while CHAOS_ADMIN_TOKEN is unset: every control is then refused",
+      "description": "False while CHAOS_ADMIN_TOKEN is unset or too short: every control is then refused",
       "title": "Admin Enabled",
       "type": "boolean"
      },
@@ -3188,6 +3200,7 @@
         "type": "null"
        }
       ],
+      "description": "Kind of error; details are in the server log",
       "title": "Error"
      },
      "finished_at": {
@@ -3812,6 +3825,8 @@
       "name": "ceo_id",
       "required": true,
       "schema": {
+       "maximum": 4611686018427387904,
+       "minimum": 1,
        "title": "Ceo Id",
        "type": "integer"
       }
@@ -3854,6 +3869,8 @@
       "name": "ceo_id",
       "required": true,
       "schema": {
+       "maximum": 4611686018427387904,
+       "minimum": 1,
        "title": "Ceo Id",
        "type": "integer"
       }
@@ -3928,6 +3945,8 @@
       "name": "ceo_id",
       "required": true,
       "schema": {
+       "maximum": 4611686018427387904,
+       "minimum": 1,
        "title": "Ceo Id",
        "type": "integer"
       }
@@ -4055,6 +4074,8 @@
       "name": "company_id",
       "required": true,
       "schema": {
+       "maximum": 4611686018427387904,
+       "minimum": 1,
        "title": "Company Id",
        "type": "integer"
       }
@@ -4097,6 +4118,8 @@
       "name": "company_id",
       "required": true,
       "schema": {
+       "maximum": 4611686018427387904,
+       "minimum": 1,
        "title": "Company Id",
        "type": "integer"
       }
@@ -4143,6 +4166,8 @@
       "name": "company_id",
       "required": true,
       "schema": {
+       "maximum": 4611686018427387904,
+       "minimum": 1,
        "title": "Company Id",
        "type": "integer"
       }
@@ -4199,6 +4224,8 @@
       "name": "company_id",
       "required": true,
       "schema": {
+       "maximum": 4611686018427387904,
+       "minimum": 1,
        "title": "Company Id",
        "type": "integer"
       }
@@ -4408,6 +4435,7 @@
       }
      },
      {
+      "description": "An exact key",
       "in": "query",
       "name": "category",
       "required": false,
@@ -4415,12 +4443,14 @@
        "anyOf": [
         {
          "maxLength": 120,
+         "pattern": "^[^\\x00]*$",
          "type": "string"
         },
         {
          "type": "null"
         }
        ],
+       "description": "An exact key",
        "title": "Category"
       }
      },
@@ -4525,6 +4555,7 @@
     "operationId": "get_marketplace_api_marketplace_get",
     "parameters": [
      {
+      "description": "An exact key",
       "in": "query",
       "name": "market",
       "required": false,
@@ -4532,12 +4563,14 @@
        "anyOf": [
         {
          "maxLength": 120,
+         "pattern": "^[^\\x00]*$",
          "type": "string"
         },
         {
          "type": "null"
         }
        ],
+       "description": "An exact key",
        "title": "Market"
       }
      }
@@ -4611,6 +4644,7 @@
       }
      },
      {
+      "description": "An exact key",
       "in": "query",
       "name": "category",
       "required": false,
@@ -4618,12 +4652,14 @@
        "anyOf": [
         {
          "maxLength": 120,
+         "pattern": "^[^\\x00]*$",
          "type": "string"
         },
         {
          "type": "null"
         }
        ],
+       "description": "An exact key",
        "title": "Category"
       }
      }
@@ -4665,6 +4701,8 @@
       "name": "article_id",
       "required": true,
       "schema": {
+       "maximum": 4611686018427387904,
+       "minimum": 1,
        "title": "Article Id",
        "type": "integer"
       }
@@ -4847,6 +4885,7 @@
       }
      },
      {
+      "description": "An exact key",
       "in": "query",
       "name": "kind",
       "required": false,
@@ -4854,12 +4893,14 @@
        "anyOf": [
         {
          "maxLength": 120,
+         "pattern": "^[^\\x00]*$",
          "type": "string"
         },
         {
          "type": "null"
         }
        ],
+       "description": "An exact key",
        "title": "Kind"
       }
      },

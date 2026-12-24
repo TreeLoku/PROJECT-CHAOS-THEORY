@@ -11,8 +11,20 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from ...config import get_settings
-from ...models import Agent, AgentDecision, AgentMemory, AiCall, Ceo, Company, DecisionAction, World
-from ..deps import Before, Db, Limit, LiveWorld, company_refs, company_summaries, counts
+from ...models import (
+    Agent,
+    AgentDecision,
+    AgentMemory,
+    AiCall,
+    Ceo,
+    Company,
+    DecisionAction,
+    Product,
+    Property,
+    Supplier,
+    World,
+)
+from ..deps import Before, Db, Limit, LiveWorld, PathId, company_refs, company_summaries, counts
 from ..schemas import (
     ActionOut,
     AgentActivityOut,
@@ -30,6 +42,30 @@ from ..schemas import (
 router = APIRouter()
 
 
+REFERENCES: dict[str, type[Product | Company | Supplier | Property]] = {
+    "product_id": Product, "company_id": Company, "to_company_id": Company, "supplier_id": Supplier, "property_id": Property,
+}
+
+
+def _references(action: DecisionAction) -> list[tuple[str, int]]:
+    """The ids an action mentions. They come from an agent, so anything that is not a plausible id is skipped."""
+    values = ((key, action.parameters.get(key)) for key in REFERENCES)
+    return [(k, v) for k, v in values if isinstance(v, int) and not isinstance(v, bool) and 0 < v < 2**63]
+
+
+def _names(session: Session, world: World, actions: Sequence[DecisionAction]) -> dict[str, dict[int, str]]:
+    wanted: dict[str, set[int]] = {key: set() for key in REFERENCES}
+    for action in actions:
+        for key, value in _references(action):
+            wanted[key].add(value)
+    return {
+        key: dict(
+            session.execute(select(model.id, model.name).where(model.world_id == world.id, model.id.in_(wanted[key]))).all()  # type: ignore[arg-type]
+        ) if wanted[key] else {}
+        for key, model in REFERENCES.items()
+    }
+
+
 def _decisions(session: Session, world: World, rows: Sequence[AgentDecision]) -> list[DecisionOut]:
     if not rows:
         return []
@@ -40,11 +76,18 @@ def _decisions(session: Session, world: World, rows: Sequence[AgentDecision]) ->
             select(Agent.id, Ceo).join(Ceo, Ceo.id == Agent.ceo_id).where(Agent.world_id == world.id)
         )
     }
-    actions: dict[int, list[ActionOut]] = defaultdict(list)
-    for a in session.scalars(
+    stored = session.scalars(
         select(DecisionAction).where(DecisionAction.decision_id.in_([d.id for d in rows])).order_by(DecisionAction.position)
-    ):
-        actions[a.decision_id].append(ActionOut.model_validate(a))
+    ).all()
+    named = _names(session, world, stored)
+    actions: dict[int, list[ActionOut]] = defaultdict(list)
+    for a in stored:
+        actions[a.decision_id].append(
+            ActionOut(
+                position=a.position, type=a.type, parameters=a.parameters, status=a.status, detail=a.detail,
+                names={key: named[key][value] for key, value in _references(a) if value in named[key]},
+            )
+        )
     return [
         DecisionOut(
             id=d.id, ceo=ceos[d.agent_id], company=refs[d.company_id], day=d.day, status=d.status,
@@ -97,7 +140,7 @@ def get_ceos(session: Db, world: LiveWorld) -> list[CeoSummary]:
 
 
 @router.get("/ceos/{ceo_id}", tags=["ceos"])
-def get_ceo(session: Db, world: LiveWorld, ceo_id: int) -> CeoDetail:
+def get_ceo(session: Db, world: LiveWorld, ceo_id: PathId) -> CeoDetail:
     found = _ceos(session, world, ceo_id)
     if not found:
         raise HTTPException(404, "No such CEO.")
@@ -115,7 +158,7 @@ def get_ceo(session: Db, world: LiveWorld, ceo_id: int) -> CeoDetail:
 
 @router.get("/ceos/{ceo_id}/decisions", tags=["ceos"])
 def get_decisions(
-    session: Db, world: LiveWorld, ceo_id: int, limit: Limit = 20, before: Before = None
+    session: Db, world: LiveWorld, ceo_id: PathId, limit: Limit = 20, before: Before = None
 ) -> DecisionPage:
     agent = _agent_of(session, world, ceo_id)
     query = select(AgentDecision).where(AgentDecision.agent_id == agent.id).order_by(AgentDecision.id.desc())
@@ -129,7 +172,7 @@ def get_decisions(
 
 @router.get("/ceos/{ceo_id}/memory", tags=["ceos"])
 def get_memory(
-    session: Db, world: LiveWorld, ceo_id: int, limit: Annotated[int, Query(ge=1, le=200)] = 40
+    session: Db, world: LiveWorld, ceo_id: PathId, limit: Annotated[int, Query(ge=1, le=200)] = 40
 ) -> CeoMemoryOut:
     agent = _agent_of(session, world, ceo_id)
 

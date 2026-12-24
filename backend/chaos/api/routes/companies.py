@@ -21,7 +21,17 @@ from ...models import (
     Supplier,
     SupplierContract,
 )
-from ..deps import Days, Db, LiveWorld, company_of, company_refs, company_summaries, last_closed_day, sampling
+from ..deps import (
+    Days,
+    Db,
+    LiveWorld,
+    PathId,
+    company_of,
+    company_refs,
+    company_summaries,
+    last_closed_day,
+    sampling,
+)
 from ..schemas import (
     CompanyDetail,
     CompanyHistoryOut,
@@ -70,7 +80,7 @@ def get_history(session: Db, world: LiveWorld, days: Days = 90) -> CompanyHistor
 
 
 @router.get("/{company_id}")
-def get_company(session: Db, world: LiveWorld, company_id: int) -> CompanyDetail:
+def get_company(session: Db, world: LiveWorld, company_id: PathId) -> CompanyDetail:
     company = company_of(session, world, company_id)
     summary = company_summaries(session, world, company_id)[0]
     refs = company_refs(session, world.id)
@@ -173,7 +183,7 @@ def get_company(session: Db, world: LiveWorld, company_id: int) -> CompanyDetail
 
 
 @router.get("/{company_id}/financials")
-def get_financials(session: Db, world: LiveWorld, company_id: int, days: Days = 90) -> FinancialsOut:
+def get_financials(session: Db, world: LiveWorld, company_id: PathId, days: Days = 90) -> FinancialsOut:
     company_of(session, world, company_id)
     last = session.scalar(select(func.max(CompanyFinance.day)).where(CompanyFinance.company_id == company_id)) or 0
     first, stride = sampling(last, days)
@@ -189,13 +199,13 @@ def get_financials(session: Db, world: LiveWorld, company_id: int, days: Days = 
 
 
 @router.get("/{company_id}/products")
-def get_products(session: Db, world: LiveWorld, company_id: int) -> list[ProductOut]:
+def get_products(session: Db, world: LiveWorld, company_id: PathId) -> list[ProductOut]:
     company_of(session, world, company_id)
     return list_products(session, world, company_id=company_id, include_discontinued=True)
 
 
 @router.get("/{company_id}/employees")
-def get_employees(session: Db, world: LiveWorld, company_id: int) -> list[EmployeeOut]:
+def get_employees(session: Db, world: LiveWorld, company_id: PathId) -> list[EmployeeOut]:
     company_of(session, world, company_id)
     rows = session.scalars(
         select(Employee).where(Employee.company_id == company_id).order_by(Employee.salary.desc(), Employee.id)

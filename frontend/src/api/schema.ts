@@ -649,7 +649,17 @@ export interface components {
         ActionOut: {
             /** Detail */
             detail: string;
-            /** Parameters */
+            /**
+             * Names
+             * @description Names for the ids in `parameters`, by parameter
+             */
+            names: {
+                [key: string]: string;
+            };
+            /**
+             * Parameters
+             * @description As the CEO wrote them, unvalidated
+             */
             parameters: {
                 [key: string]: unknown;
             };
@@ -1046,7 +1056,10 @@ export interface components {
             day: number;
             /** Decision Type */
             decision_type: string;
-            /** Error */
+            /**
+             * Error
+             * @description Kind of error; details are in the server log
+             */
             error: string | null;
             /** Expected Outcome */
             expected_outcome: string;
@@ -1368,6 +1381,7 @@ export interface components {
             id: number;
             /** Key */
             key: string;
+            /** @description The last closed day */
             latest: components["schemas"]["MarketDay"] | null;
             /** Name */
             name: string;
@@ -1641,7 +1655,7 @@ export interface components {
         SettingsOut: {
             /**
              * Admin Enabled
-             * @description False while CHAOS_ADMIN_TOKEN is unset: every control is then refused
+             * @description False while CHAOS_ADMIN_TOKEN is unset or too short: every control is then refused
              */
             admin_enabled: boolean;
             /** Admin Rate Limit Per Minute */
@@ -1744,7 +1758,10 @@ export interface components {
             day: number;
             /** Duration Ms */
             duration_ms: number | null;
-            /** Error */
+            /**
+             * Error
+             * @description Kind of error; details are in the server log
+             */
             error: string | null;
             /** Finished At */
             finished_at: string | null;
@@ -2431,6 +2448,7 @@ export interface operations {
             query?: {
                 /** @description Return items older than this id */
                 before?: number | null;
+                /** @description An exact key */
                 category?: string | null;
                 company_id?: number | null;
                 limit?: number;
@@ -2507,6 +2525,7 @@ export interface operations {
     get_marketplace_api_marketplace_get: {
         parameters: {
             query?: {
+                /** @description An exact key */
                 market?: string | null;
             };
             header?: never;
@@ -2540,6 +2559,7 @@ export interface operations {
             query?: {
                 /** @description Return items older than this id */
                 before?: number | null;
+                /** @description An exact key */
                 category?: string | null;
                 limit?: number;
             };
@@ -2722,6 +2742,7 @@ export interface operations {
                 /** @description Return items older than this id */
                 before?: number | null;
                 company_id?: number | null;
+                /** @description An exact key */
                 kind?: string | null;
                 limit?: number;
             };

@@ -41,9 +41,9 @@ def _transaction() -> Iterator[Session]:
 @contextmanager
 def _world(action: str, detail: dict[str, Any]) -> Iterator[World]:
     with _transaction() as session:
-        world = session.scalar(
-            select(World).where(World.status != "archived").order_by(World.id.desc()).limit(1).with_for_update()
-        )
+        current = select(World).where(World.status != "archived").order_by(World.id.desc()).limit(1).with_for_update()
+        # If this waited for a reset, the row it waited for is archived now and the new world shows on a second look.
+        world = session.scalar(current) or session.scalar(current)
         if world is None:
             raise HTTPException(404, "No world exists yet.")
         yield world
@@ -54,11 +54,13 @@ def _world(action: str, detail: dict[str, Any]) -> Iterator[World]:
 def run() -> None:
     with _world("simulation.run", {}) as world:
         if world.status != "running":
-            world.status, world.next_tick_at, world.last_error = "running", utcnow(), None
+            world.status, world.next_tick_at, world.last_error, world.step_requests = "running", utcnow(), None, 0
 
 
 def pause() -> None:
+    """Stops the clock, and drops queued single steps too."""
     with _world("simulation.pause", {}) as world:
+        world.step_requests = 0
         if world.status == "running":
             world.status = "paused"
 

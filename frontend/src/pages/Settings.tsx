@@ -26,7 +26,7 @@ function SignIn({ enabled }: { enabled: boolean }) {
   const [token, setToken] = useState("");
   const login = useCommand<{ token: string }>("POST", "/auth/login");
   if (!enabled) {
-    return <Empty>Controls are switched off. Set CHAOS_ADMIN_TOKEN where the API runs and restart it to switch them on.</Empty>;
+    return <Empty>Controls are switched off. Set CHAOS_ADMIN_TOKEN to at least 12 characters where the API runs, and restart it to switch them on.</Empty>;
   }
   return (
     <form

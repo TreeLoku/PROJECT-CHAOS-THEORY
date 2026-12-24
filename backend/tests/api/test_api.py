@@ -15,9 +15,12 @@ from chaos.api import security
 from chaos.api.app import create_app
 from chaos.db import transaction
 from chaos.models import (
+    Agent,
+    AgentDecision,
     AuditLog,
     Company,
     CompanyFinance,
+    DecisionAction,
     EconomySnapshot,
     Event,
     JournalEntry,
@@ -25,6 +28,7 @@ from chaos.models import (
     NewsArticle,
     NewsArticleEvent,
     Product,
+    SimulationTick,
     World,
 )
 
@@ -163,12 +167,32 @@ def test_marketplace_shows_only_products_on_sale(client: TestClient, world_id: i
     assert len(client.get(f"/api/companies/{company.id}/products").json()) == 2
 
 
+def test_decisions_name_what_they_mention_and_survive_nonsense(client: TestClient, world_id: int) -> None:
+    with transaction() as session:
+        company = session.scalars(select(Company).order_by(Company.id)).first()
+        agent = session.scalars(select(Agent).where(Agent.ceo_id == company.ceo_id)).one() if company else None
+        assert company and agent
+        decision = AgentDecision(
+            world_id=world_id, agent_id=agent.id, company_id=company.id, day=1, decision_type="deal", risk_assessment="low",
+            provider="mock", model="m",
+        )
+        session.add(decision)
+        session.flush()
+        for position, value in enumerate([company.id, 10**30, -1, True, "x", None, {"a": 1}]):
+            session.add(DecisionAction(decision_id=decision.id, position=position, type="propose", parameters={"company_id": value}))
+    actions = client.get(f"/api/ceos/{company.ceo_id}/decisions").json()["items"][0]["actions"]
+    assert [a["names"] for a in actions] == [{"company_id": company.name}] + [{}] * 6
+
+
 @pytest.mark.parametrize("path", ["/api/companies/999999", "/api/ceos/999999", "/api/ceos/999999/memory", "/api/news/999999"])
 def test_unknown_records_are_404(client: TestClient, world_id: int, path: str) -> None:
     assert client.get(path).status_code == 404
 
 
-@pytest.mark.parametrize("path", ["/api/events?limit=201", "/api/economy/history?days=0", "/api/companies/abc"])
+@pytest.mark.parametrize("path", [
+    "/api/events?limit=201", "/api/economy/history?days=0", "/api/companies/abc", f"/api/companies/{10**30}", "/api/ceos/0",
+    "/api/events?category=a%00b", "/api/marketplace?market=%00", "/api/transactions?kind=%00",
+])
 def test_out_of_range_input_is_rejected(client: TestClient, world_id: int, path: str) -> None:
     assert client.get(path).status_code == 422
 
@@ -184,13 +208,13 @@ def test_controls_need_the_administrator(client: TestClient, world_id: int, meth
 
 
 @pytest.mark.parametrize("method,path,body", CONTROLS)
-@pytest.mark.parametrize("token", ["", "   "])
+@pytest.mark.parametrize("token", ["", "   ", "short"])
 def test_controls_are_off_without_a_configured_token(
     client: TestClient, world_id: int, monkeypatch: pytest.MonkeyPatch, method: str, path: str, body: dict | None, token: str
 ) -> None:
     monkeypatch.setenv("CHAOS_ADMIN_TOKEN", token)
     config.get_settings.cache_clear()
-    for headers in ({}, {"Authorization": "Bearer "}, BEARER):
+    for headers in ({}, {"Authorization": "Bearer "}, {"Authorization": "Bearer short"}, BEARER):
         assert client.request(method, path, json=body, headers=headers).status_code == 403
 
 
@@ -212,7 +236,7 @@ def test_sign_in_sets_a_protected_cookie_that_expires(client: TestClient, world_
 
 def test_changing_the_token_ends_sessions(client: TestClient, world_id: int, monkeypatch: pytest.MonkeyPatch) -> None:
     client.post("/api/auth/login", json={"token": TOKEN})
-    monkeypatch.setenv("CHAOS_ADMIN_TOKEN", "another")
+    monkeypatch.setenv("CHAOS_ADMIN_TOKEN", "another long token")
     config.get_settings.cache_clear()
     assert client.get("/api/auth/session").json()["admin"] is False
 
@@ -220,6 +244,32 @@ def test_changing_the_token_ends_sessions(client: TestClient, world_id: int, mon
 def test_sign_in_attempts_are_limited(client: TestClient, world_id: int) -> None:
     codes = [client.post("/api/auth/login", json={"token": "guess"}).status_code for _ in range(12)]
     assert codes[:10] == [401] * 10 and codes[-1] == 429
+
+
+def test_guesses_by_bearer_token_use_up_the_same_limit(client: TestClient, world_id: int) -> None:
+    def ask(token: str) -> int:
+        return client.get("/api/auth/session", headers={"Authorization": f"Bearer {token}"}).status_code
+
+    assert [ask("guess") for _ in range(10)] == [200] * 10
+    assert ask("guess") == 429 and ask(TOKEN) == 429  # a right guess is not confirmed either
+    assert client.get("/api/auth/session").status_code == 200
+
+
+def test_signing_out_ends_a_copied_session(client: TestClient, world_id: int) -> None:
+    client.post("/api/auth/login", json={"token": TOKEN})
+    copied = {"Cookie": f"chaos_admin={client.cookies['chaos_admin']}"}
+    assert client.post("/api/auth/logout").status_code == 204
+    client.cookies.clear()
+    assert client.get("/api/auth/session", headers=copied).json()["admin"] is False
+
+
+def test_a_token_may_hold_any_characters(client: TestClient, world_id: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CHAOS_ADMIN_TOKEN", "sléutel-van-Novara")
+    config.get_settings.cache_clear()
+    assert client.post("/api/auth/login", json={"token": "sléutel-van-Novara"}).status_code == 200
+    client.cookies.clear()
+    header = [(b"authorization", "Bearer sléutel-van-Novara".encode())]
+    assert client.get("/api/auth/session", headers=header).json()["admin"] is True
 
 
 def test_reads_are_limited_per_client(client: TestClient, world_id: int, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -241,6 +291,32 @@ def test_secrets_never_leave_the_server(client: TestClient, world_id: int, monke
     assert "sk-secret-value" not in response.text and TOKEN not in response.text
 
 
+@pytest.mark.parametrize("body", ['{"speed": NaN}', '{"speed": 1e999}', '{"speed": Infinity}', "{", '"x"'])
+def test_malformed_bodies_are_422(client: TestClient, world_id: int, body: str) -> None:
+    headers = {**BEARER, "Content-Type": "application/json"}
+    assert client.post("/api/simulation/speed", content=body, headers=headers).status_code == 422
+
+
+def test_odd_sign_in_requests_are_refused_politely(client: TestClient, world_id: int) -> None:
+    json_header = {"Content-Type": "application/json"}
+    surrogate = client.post("/api/auth/login", content='{"token": "\\ud800"}', headers=json_header)
+    assert surrogate.status_code in (401, 422)
+    assert client.post("/api/auth/login", json={"token": TOKEN}, headers={"Origin": "http://["}).status_code == 403
+    mistyped = client.post("/api/auth/login", json={"token": TOKEN, "tokn": "secret-typo"})
+    assert mistyped.status_code == 422 and "secret-typo" not in mistyped.text and TOKEN not in mistyped.text
+    assert client.post("/api/auth/login", content=b"x" * 70_000, headers=json_header).status_code == 413
+
+
+def test_internal_errors_are_not_published(client: TestClient, world_id: int) -> None:
+    with transaction() as session:
+        session.add(SimulationTick(
+            world_id=world_id, tick=0, day=1, hour=0, steps="1", status="failed", worker="w",
+            error="IntegrityError: (psycopg) insert into bank_accounts [parameters: secret]",
+        ))
+    response = client.get("/api/world")
+    assert response.json()["recent_ticks"][0]["error"] == "IntegrityError" and "secret" not in response.text
+
+
 # --- controls -----------------------------------------------------------------------------------------------
 
 
@@ -256,6 +332,8 @@ def test_run_pause_and_step(client: TestClient, world_id: int) -> None:
     assert post("pause") == 204
     assert post("step", {"hours": 24}) == 204 and post("step", {"hours": 1}) == 204
     assert the_world().step_requests == 25
+    assert post("pause") == 204 and the_world().step_requests == 0
+    assert post("step", {"hours": 25}) == 204
     assert post("step", {"hours": 0}) == 422 and post("step", {"hours": 241}) == 422
     assert [post("step", {"hours": 240}) for _ in range(3)] == [204, 204, 409]
 
