@@ -229,7 +229,7 @@ class CompanySummary(CompanyRef):
     profit_7d: Decimal
     revenue_total: Decimal
     profit_total: Decimal
-    market_share: float | None = Field(description="Share of company sales on the last closed day")
+    market_share: float | None = Field(description="Share of all spending, incumbents included, in the markets it sold in on the last closed day")
     last_statement: FinanceDay | None
 
 

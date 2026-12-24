@@ -164,7 +164,8 @@ def test_a_volume_promise_has_consequences(ctx):
         assert runner.run_next_tick(ctx.world.id), tick
     ctx.session.expire_all()
     later = Context(ctx.session, ctx.world, 24 * 14)
-    assert not [c for c in later.contracts if c.company_id == company.id]
+    promised = [(c.start_day, c.end_day, c.daily_volume) for c in later.contracts if c.company_id == company.id and c.daily_volume == 100_000]
+    assert not promised  # the CEO may have signed a new, honest contract since
 
 
 # Closing down

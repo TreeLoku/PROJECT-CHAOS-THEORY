@@ -49,10 +49,10 @@ def run_tick(session, world: World, tick: int) -> None:
         statements.close_markets(ctx)
         finances = statements.close_finances(ctx)
         statements.update_standing(ctx)
-        session.flush()
-        memory.record_day(ctx)
         chronicle.publish_news(ctx, finances)
         chronicle.record_milestones(ctx, finances)
+        session.flush()
+        memory.record_day(ctx)  # belongs to step 16, but comes after 18 so that CEOs remember today's milestones
         session.flush()
         statements.record_snapshot(ctx, finances)
     ctx.flush()

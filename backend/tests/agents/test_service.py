@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import func, select
 
 from chaos import config
+from chaos.agents import service
 from chaos.agents.providers.base import Reply
 from chaos.agents.schemas import parse_action
 from chaos.agents.service import check, gather_decisions, storable
@@ -199,6 +200,23 @@ def test_calls_in_flight_count_against_the_budget(reported, monkeypatch):
 
     gather_decisions(reported, 1, provider=Slow(GOOD))
     assert 1 <= peak[0] <= 2
+    decisions = rows(AgentDecision)
+    assert len(decisions) == 12 and not any(d.used_fallback for d in decisions)  # they waited instead of giving up
+
+
+def test_a_storage_error_costs_one_decision_and_not_the_day(reported, monkeypatch):
+    real, failed = service._store, []
+
+    def store(session, world_id, company_id, *rest):
+        if not failed:
+            failed.append(company_id)
+            raise RuntimeError("disk full")
+        return real(session, world_id, company_id, *rest)
+
+    monkeypatch.setattr(service, "_store", store)
+    gather_decisions(reported, 1)
+    assert len(rows(AgentDecision)) == 11
+    gather_decisions(reported, 1)
     assert len(rows(AgentDecision)) == 12
 
 

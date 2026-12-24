@@ -145,7 +145,10 @@ class Proposal(Base):
     """An offer from one CEO to another. Nothing happens unless the recipient accepts it."""
 
     __tablename__ = "proposals"
-    __table_args__ = (CheckConstraint("status in ('pending','accepted','rejected','expired','failed')", name="status"),)
+    __table_args__ = (
+        CheckConstraint("status in ('pending','accepted','rejected','expired','failed')", name="status"),
+        Index("ix_proposals_world_resolved", "world_id", "resolved_day"),
+    )
     id: Mapped[pk]
     world_id: Mapped[int] = fk("worlds.id")
     kind: Mapped[short]  # partnership | investment | acquisition

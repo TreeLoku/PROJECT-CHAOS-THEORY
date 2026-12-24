@@ -715,7 +715,7 @@
         "type": "null"
        }
       ],
-      "description": "Share of company sales on the last closed day",
+      "description": "Share of all spending, incumbents included, in the markets it sold in on the last closed day",
       "title": "Market Share"
      },
      "materials": {
@@ -1044,7 +1044,7 @@
         "type": "null"
        }
       ],
-      "description": "Share of company sales on the last closed day",
+      "description": "Share of all spending, incumbents included, in the markets it sold in on the last closed day",
       "title": "Market Share"
      },
      "mission": {

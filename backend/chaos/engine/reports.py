@@ -7,7 +7,7 @@ from collections import defaultdict
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from ..models import (
     Company,
@@ -27,8 +27,11 @@ from .actions import NEW_MARKET_FEE, OUTLET_FEE
 from .context import Context
 from .production import TIERS, labour_hours, material_price, unit_labour, unit_material_cost
 
+REPORT_DAYS = 30  # older reports have served their purpose; decisions, finances and events stay for ever
+
 
 def write_reports(ctx: Context) -> None:
+    ctx.session.execute(delete(CompanyReport).where(CompanyReport.company_id.in_(ctx.companies), CompanyReport.day < ctx.day - REPORT_DAYS))
     public = public_information(ctx)
     for company in ctx.live_companies:
         ctx.session.add(CompanyReport(company_id=company.id, day=ctx.day, content=build_report(ctx, company, public)))
