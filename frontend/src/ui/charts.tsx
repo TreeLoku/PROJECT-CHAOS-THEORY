@@ -99,7 +99,7 @@ export function TimeChart({ label, data, series, format, axisFormat = axis, heig
             {fromZero && <ReferenceLine y={0} stroke="var(--color-line-strong)" />}
             {reference && (
               <ReferenceLine y={reference.value} stroke="var(--color-muted)" strokeWidth={1.5} strokeDasharray="6 4" ifOverflow="extendDomain"
-                label={{ value: reference.label, position: "insideTopRight", fill: "var(--color-muted)", fontSize: 12 }} />
+                label={{ value: reference.label, position: "insideBottomRight", fill: "var(--color-muted)", fontSize: 12 }} />
             )}
             {series.map((s) => {
               const common = { dataKey: s.key, name: s.name, isAnimationActive: false };
