@@ -215,7 +215,7 @@ def load_brief(session: Session, company_id: int, day: int) -> tuple[int, Brief]
     )
     return agent.id, Brief(
         seed=seed, day=day, persona=persona, report=report.content,
-        memories=retrieve(session, agent.id, report.content, day), decisions=recent_decisions(session, agent.id, day),
+        memories=retrieve(session, agent.id, report.content, day), decisions=recent_decisions(session, agent.id, day), mind=agent.mind or {},
     )
 
 
