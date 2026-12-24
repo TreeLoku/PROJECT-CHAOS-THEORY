@@ -13,6 +13,12 @@ opened directly rather than through nginx.
 * **"Last closed day"** is the latest day with an `economy_snapshots` row. The day in progress has no statements yet.
 * **Controls change the `worlds` row** and nothing else (`control.py`, contract in `INTERFACES.md`). Each leaves an audit entry.
 
+### The city
+
+`/api/city` and `/api/city/residents` describe the same rows as places and people, for the 3D world: who leases which building,
+who works where, today's deliveries, and the purchases of the current hour. The simulation records an employer, not a desk, so
+the building someone works in and their shift follow fixed rules in `routes/city.py`. Answers over 2 KB are compressed.
+
 ### Administration
 
 `CHAOS_ADMIN_TOKEN` must have at least 12 characters, otherwise every control is refused. The dashboard exchanges it for a
@@ -50,4 +56,6 @@ npm run build    # into dist/
   `npm run types` in `frontend`. A backend test fails while the two differ.
 * `src/ui`: the building blocks. Colours are tokens in `index.css`; the four chart colours were checked for colour-blind
   separation on the background and are used in fixed order.
+* `/world` is the 3D city in `src/world`. Its code is loaded only when the page is opened, so import 3D libraries nowhere
+  else. `/world?ceo=ID` and `/world?company=ID` open it on that CEO or company.
 * A page shows figures only from the API. When there are none yet, it says so.

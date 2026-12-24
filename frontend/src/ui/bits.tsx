@@ -59,6 +59,11 @@ export function TextLink({ to, children }: { to: string; children: React.ReactNo
   );
 }
 
+/** To the 3D world, with this CEO or company selected. */
+export function WorldLink({ show, id }: { show: "ceo" | "company"; id: number }) {
+  return <TextLink to={`/world?${show}=${id}`}>Find in 3D world</TextLink>;
+}
+
 export function CompanyLink({ company }: { company: Pick<Schema<"Ref">, "id" | "name"> }) {
   return <TextLink to={`/companies/${company.id}`}>{company.name}</TextLink>;
 }

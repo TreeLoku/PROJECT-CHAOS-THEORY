@@ -10,6 +10,7 @@ import { Button } from "./layout.tsx";
 
 const PAGES = [
   ["/", "Overview"],
+  ["/world", "3D world"],
   ["/companies", "Companies"],
   ["/ceos", "CEOs"],
   ["/economy", "Economy"],
@@ -33,7 +34,7 @@ export function phase(h: number): string {
 }
 
 /** The virtual day as 24 cells. Shop hours are taller, the last completed hour is lit. */
-function DayClock({ status }: { status: Schema<"WorldStatus"> }) {
+export function DayClock({ status }: { status: Schema<"WorldStatus"> }) {
   const started = status.current_tick >= 0;
   return (
     <div className="min-w-0 flex-1 basis-80">
@@ -56,7 +57,7 @@ function DayClock({ status }: { status: Schema<"WorldStatus"> }) {
 
 const SPEEDS = [1, 6, 24, 60, 240, 1440];
 
-function Controls({ status }: { status: Schema<"WorldStatus"> }) {
+export function Controls({ status }: { status: Schema<"WorldStatus"> }) {
   const run = useCommand("POST", status.current_tick < 0 ? "/simulation/start" : "/simulation/resume");
   const pause = useCommand("POST", "/simulation/pause");
   const step = useCommand<{ hours: number }>("POST", "/simulation/step");
@@ -160,6 +161,8 @@ export function Shell() {
   const missing = status.error instanceof ApiError && status.error.status === 404;
   const { pathname } = useLocation();
   const settings = pathname === "/settings";
+  // The 3D world fills the window and shows the time and the controls itself.
+  const immersive = pathname === "/world";
   const pages = useRef<HTMLUListElement>(null);
   useEffect(() => {
     // On a phone the pages are a scrolling row, so bring the current one into view.
@@ -168,7 +171,7 @@ export function Shell() {
     if (list && current) list.scrollLeft = current.offsetLeft - (list.clientWidth - current.offsetWidth) / 2;
   }, [pathname]);
   return (
-    <div className="flex min-h-dvh flex-col md:flex-row">
+    <div className={`flex flex-col md:flex-row ${immersive ? "h-dvh overflow-hidden" : "min-h-dvh"}`}>
       <nav aria-label="Main" className="border-line max-md:border-b md:sticky md:top-0 md:h-dvh md:w-44 md:shrink-0 md:border-r">
         <p className="wide px-4 pt-4 pb-2 text-lg font-bold tracking-wide md:pb-5">NOVARA</p>
         <ul ref={pages} className="relative flex overflow-x-auto md:flex-col">
@@ -185,11 +188,11 @@ export function Shell() {
           ))}
         </ul>
       </nav>
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <p role="note" className="border-b border-line px-4 py-1.5 text-sm text-muted md:px-6">
           Novara is a simulation. Names of real companies are only a backdrop: those companies are not involved, and all prices, sales, news and events are made up.
         </p>
-        {status.data && !missing && <TopBar status={status.data} />}
+        {status.data && !missing && !immersive && <TopBar status={status.data} />}
         {status.data && !missing && <Notices status={status.data} />}
         {status.data && !missing && <Outdated />}
         {status.error && (missing || !status.data) ? (
@@ -198,7 +201,7 @@ export function Shell() {
             {missing && settings && <Outlet />}
           </>
         ) : status.data ? (
-          <Outlet />
+          immersive ? <div className="relative min-h-0 flex-1"><Outlet /></div> : <Outlet />
         ) : (
           <p className="p-6 text-muted">Loading</p>
         )}
