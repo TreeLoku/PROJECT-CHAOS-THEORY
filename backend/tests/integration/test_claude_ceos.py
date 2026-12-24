@@ -195,10 +195,10 @@ def test_every_ceo_asks_for_itself_and_its_answer_is_carried_out(claude, world_i
     assert len({a.body["system"][1]["text"] for a in claude.asked}) == 12 and len({a.report["company"]["id"] for a in claude.asked}) == 12
     assert claude.keys == {KEY}
     for name, (row, actions) in by_ceo(1).items():
-        assert (row.provider, row.model, row.used_fallback, row.error) == ("anthropic", "claude-opus-5-6", False, None)
+        assert (row.source, row.provider, row.model, row.used_fallback, row.error) == ("ai", "anthropic", "claude-opus-5-6", False, None)
         assert actions[0].parameters["name"] == f"{name} Works"
     calls = rows(AiCall, AiCall.category == "ceo")
-    assert {(c.ok, c.input_tokens, c.output_tokens, c.cost_usd) for c in calls} == {(True, 1000, 100, Decimal("0.006"))}
+    assert {(c.ok, c.usage_estimated, c.input_tokens, c.output_tokens, c.cost_usd) for c in calls} == {(True, False, 1000, 100, Decimal("0.006"))}
     assert sum(c.name.endswith(" Works") for c in rows(Company)) >= 10  # two may lose the race for the last studio in a region
     books_are_right(world_id)
 
@@ -240,10 +240,10 @@ def test_an_unusable_answer_is_never_carried_out(claude, world_id, kind):
     run_until(world_id, 1, 6)
     assert len(claude.asked) == 24 and sum(a.again for a in claude.asked) == 12  # asked once more, and told why
     for row, actions in by_ceo(1).values():
-        assert row.used_fallback and row.provider == "mock" and row.error
+        assert row.source == "fallback" and row.used_fallback and row.provider == "mock" and row.error
         assert not {"set_balance", "execute_sql"} & {a.type for a in actions}
     calls = rows(AiCall, AiCall.provider == "anthropic")
-    assert len(calls) == 24 and not any(c.ok for c in calls) and all(c.error and c.input_tokens == 1000 for c in calls)
+    assert len(calls) == 24 and not any(c.ok for c in calls) and all(c.error and c.input_tokens == 1000 and not c.usage_estimated for c in calls)
     books_are_right(world_id)
 
 
@@ -324,7 +324,7 @@ def test_a_failing_service_leaves_the_world_running(claude, world_id, kind, monk
     decisions = by_ceo(1)
     assert len(decisions) == 12
     for row, actions in decisions.values():
-        assert row.used_fallback and row.provider == "mock" and row.model != "claude-opus-5-6"
+        assert row.source == "fallback" and row.used_fallback and row.provider == "mock" and row.model != "claude-opus-5-6"
         assert row.error and reason in row.error
         assert actions and all(a.status != "pending" for a in actions)
     assert any(c.established for c in rows(Company))
@@ -333,6 +333,7 @@ def test_a_failing_service_leaves_the_world_running(claude, world_id, kind, monk
     assert len(claude.asked) <= 12 * 4  # retries are bounded
     if kind in ("401", "403", "404", "no credit", "429", "500", "529"):
         assert {(c.input_tokens, c.output_tokens, c.cost_usd) for c in calls} == {(0, 0, 0)}  # nothing was used, so nothing is shown
+    assert {c.usage_estimated for c in calls} == {kind in ("silence", "hang up")}  # a guess is never passed off as a measurement
     stored = " ".join(str(v) for row in [*calls, *(d for d, _ in decisions.values()), *rows(AgentMemory)] for v in vars(row).values())
     assert KEY not in stored and "integration-secret" not in stored
     assert KEY not in caplog.text and "integration-secret" not in caplog.text
@@ -344,6 +345,21 @@ def test_the_ceos_return_to_claude_when_the_service_does(claude, world_id):
     run_until(world_id, 2, 6)
     assert {d.used_fallback for d, _ in by_ceo(1).values()} == {True}
     assert {(d.provider, d.used_fallback) for d, _ in by_ceo(2).values()} == {("anthropic", False)}
+
+
+def test_a_day_without_a_new_answer_is_marked_and_costs_nothing(claude, world_id, monkeypatch):
+    monkeypatch.setenv("CHAOS_CEO_THINK_EVERY_DAYS", "3")
+    restart()
+    run_until(world_id, 4, 6)
+    cached = [(day, name, d, actions) for day in (2, 3) for name, (d, actions) in by_ceo(day).items() if d.source == "cached"]
+    assert len(cached) >= 12
+    for day, name, row, actions in cached:
+        assert actions == [] and "day 1" in row.reasoning_summary and not row.used_fallback
+        assert not [a for a in claude.on(day) if a.ceo == name]
+    with transaction() as s:
+        asked = s.scalar(select(func.count()).select_from(AiCall))
+    assert asked == len(claude.asked)  # no call is recorded that was not made
+    assert {d.source for d, _ in by_ceo(4).values()} == {"ai"}
 
 
 def test_a_spent_budget_stops_the_calls_and_not_the_world(claude, world_id, monkeypatch):
@@ -381,7 +397,7 @@ def test_mock_mode_runs_without_any_network(claude, world_id, monkeypatch):
     run_until(world_id, 3, 23)
     assert tried == [] and claude.asked == []
     decisions = rows(AgentDecision)
-    assert len(decisions) == 36 and {(d.provider, d.used_fallback) for d in decisions} == {("mock", False)}
+    assert len(decisions) == 36 and {(d.source, d.provider, d.used_fallback) for d in decisions} == {("mock", "mock", False)}
     assert {(c.provider, c.input_tokens, c.output_tokens, c.cost_usd) for c in rows(AiCall)} == {("mock", 0, 0, 0)}
     books_are_right(world_id)
 
