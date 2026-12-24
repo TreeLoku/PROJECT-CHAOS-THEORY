@@ -29,7 +29,7 @@ export function drawGround(plan: Plan): GroundMeshes {
     for (let i = 0; i < 4; i += 1) {
       const j = (i + 1) % 4;
       b.asphalt.ground([quad[i]!, quad[j]!, cell.kerb[j]!, cell.kerb[i]!], ROAD_Y, GROUND.asphalt);
-      b.solid.wall(cell.kerb[j]!, cell.kerb[i]!, ROAD_Y - 0.02, 0, GROUND.kerb);
+      b.solid.wall(cell.kerb[i]!, cell.kerb[j]!, ROAD_Y - 0.02, 0, GROUND.kerb);
     }
     const lip = inset(cell.kerb, [0.32, 0.32, 0.32, 0.32]);
     ring(b.solid, cell.kerb, lip, 0.004, GROUND.kerb);
@@ -217,7 +217,9 @@ export function landHeight(plan: Plan, x: number, z: number): number {
   const inland = shore - z;
   const rise = Math.max(0, d - 14);
   const northward = Math.min(1, Math.max(0, (plan.bounds.north + 60 - z) / 420));
-  const hills = rise ** 1.12 * (0.02 + 0.075 * northward) * (1 + 0.42 * noise(x, z)) + 26 * northward * Math.max(0, noise(x * 0.6, z * 0.6)) * Math.min(1, rise / 180);
+  // Long, round ridges: the ground is drawn coarsely far away, so short waves would turn into spikes.
+  const ridge = 120 * northward * (1 - Math.exp(-rise / 430)) * (0.85 + 0.38 * noise(x * 0.36, z * 0.36));
+  const hills = rise * 0.03 * (1 + 0.4 * noise(x * 0.7, z * 0.7)) + ridge;
   return Math.min(hills - 0.1, inland * 0.09 - 0.4 + hills * Math.min(1, Math.max(0, inland / 140)));
 }
 
