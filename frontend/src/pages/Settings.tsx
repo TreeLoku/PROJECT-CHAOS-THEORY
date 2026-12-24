@@ -184,10 +184,10 @@ function Configuration({ settings }: { settings: Schema<"SettingsOut"> }) {
       <Pane title="AI provider" note="Set through environment variables where the API and worker run.">
         <Facts
           items={[
-            ["Provider", ai.provider === "mock" ? "Mock strategist (offline, no cost)" : words(ai.provider)],
+            ["Provider", ai.provider === "mock" ? "Offline rules (mock), free" : words(ai.provider)],
             ["API key", ai.api_key_configured ? "Configured" : "Not configured"],
             ["New AI decision", ai.ceo_think_every_days === 1 ? "Every virtual day" : `Every ${ai.ceo_think_every_days} virtual days`],
-            ["When AI fails", ai.ai_fallback === "hold" ? "The CEO changes nothing" : "The offline strategist decides"],
+            ["When AI fails", ai.ai_fallback === "hold" ? "The CEO changes nothing" : "The offline rules decide"],
             ["CEO model", `${ai.ceo_model}, ${ai.ceo_effort} effort`],
             ["News model", ai.ai_news ? `${ai.news_model}, ${ai.news_effort} effort` : "Off, articles use templates"],
             ["Token budget per virtual day", count(ai.daily_token_budget)],

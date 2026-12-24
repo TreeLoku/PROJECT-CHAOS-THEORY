@@ -18,7 +18,7 @@ type DecisionOut = Schema<"DecisionOut">;
 /** Who decided, in a sentence. A stand-in is never presented as a real model. */
 export function origin({ source, model, usage }: Pick<DecisionOut, "source" | "model" | "usage">): string {
   if (source === "ai") return `Decided by ${usage?.model ?? model} through the ${words(usage?.provider ?? "AI")} API.`;
-  if (source === "mock") return "Decided by the offline strategist, not by an AI model.";
+  if (source === "mock") return "Decided by the offline rules, not by an AI model.";
   if (source === "cached") return "No new AI request: this CEO keeps to its last real AI decision.";
   return usage ? `${words(usage.provider)} (${usage.model}) gave no usable answer, so the configured fallback applied.` : "No AI request was made, so the configured fallback applied.";
 }

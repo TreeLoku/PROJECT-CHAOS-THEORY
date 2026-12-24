@@ -26,10 +26,13 @@ const COLUMNS: Column<Agent>[] = [
 
 /** Who takes the decisions now. Shown above everything else, so that a stand-in is never mistaken for a real model. */
 export function modeText(ai: Activity["ai"]): { title: string; text: string } {
-  const standIn = ai.fallback === "hold" ? "CEOs without an answer change nothing that day." : "The offline strategist decides for CEOs without an answer.";
+  const standIn = ai.fallback === "hold" ? "CEOs without an answer change nothing that day." : "The offline rules decide for CEOs without an answer.";
   switch (ai.mode) {
     case "mock":
-      return { title: "Mock mode: no real AI is used.", text: "The offline strategist, a fixed set of rules, takes every new decision. It is free and uses no tokens." };
+      return {
+        title: "Offline mode: the CEOs follow rules. No real AI is active.",
+        text: "Each CEO has their own character, memory and strategy, and a fixed set of rules turns those into decisions. This is free and uses no tokens.",
+      };
     case "no_key":
       return { title: "Real AI is configured, but no key is set.", text: `Set CHAOS_ANTHROPIC_API_KEY and restart. ${standIn}` };
     case "budget_reached":
@@ -68,7 +71,7 @@ function Headline({ activity }: { activity: Activity }) {
       columns="grid-cols-2 lg:grid-cols-5"
       items={[
         { label: "Real AI decisions", value: count(by.ai), detail: decisions ? `${percent((by.ai ?? 0) / decisions)} of ${count(decisions)}` : "none yet" },
-        { label: "Mock decisions", value: count(by.mock), detail: "offline strategist, as configured" },
+        { label: "Mock decisions", value: count(by.mock), detail: "rule-based and free" },
         { label: "Cached decisions", value: count(by.cached), detail: "kept to the last real AI decision" },
         { label: "Fallback decisions", value: count(by.fallback), detail: "AI failed or had no budget" },
         { label: "Failed AI requests", value: <span className={total.failed ? "text-down" : undefined}>{count(total.failed)}</span>, detail: `of ${count(total.requests)} requests` },

@@ -256,7 +256,7 @@ it("never lets a stand-in pass for a real model", async () => {
 
 it("says at the top who decides now", () => {
   const ai = { provider: "anthropic", model: "claude-x", think_every_days: 3, fallback: "hold", last_error: "rate limited" };
-  expect(modeText({ ...ai, mode: "mock" }).title).toContain("no real AI is used");
+  expect(modeText({ ...ai, mode: "mock" }).title).toContain("No real AI is active");
   expect(modeText({ ...ai, mode: "no_key" }).title).toBe("Real AI is configured, but no key is set.");
   expect(modeText({ ...ai, mode: "budget_reached" }).title).toBe("The AI budget is reached.");
   expect(modeText({ ...ai, mode: "failing" }).text).toBe("Last error: rate limited. CEOs without an answer change nothing that day.");
