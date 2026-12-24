@@ -2,9 +2,17 @@
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+
+
+def error_type(value: str | None) -> str | None:
+    """Stored errors read "Type: message". The message can hold SQL, values or a provider's reply, so it stays in the log."""
+    return value.partition(":")[0].strip()[:80] if value else None
+
+
+ErrorType = Annotated[str | None, BeforeValidator(error_type), Field(description="Kind of error; details are in the server log")]
 
 
 class Out(BaseModel):
@@ -62,7 +70,7 @@ class TickOut(Out):
     status: str
     attempts: int
     duration_ms: int | None
-    error: str | None
+    error: ErrorType
     started_at: datetime
     finished_at: datetime | None
 
@@ -119,7 +127,7 @@ class SettingsOut(BaseModel):
     log_level: str
     rate_limit_per_minute: int
     admin_rate_limit_per_minute: int
-    admin_enabled: bool = Field(description="False while CHAOS_ADMIN_TOKEN is unset: every control is then refused")
+    admin_enabled: bool = Field(description="False while CHAOS_ADMIN_TOKEN is unset or too short: every control is then refused")
 
 
 class SettingsPatch(BaseModel):
@@ -387,7 +395,7 @@ class DecisionOut(Out):
     provider: str
     model: str
     used_fallback: bool
-    error: str | None
+    error: ErrorType
     latency_ms: int
     outcome_score: float | None
     outcome_summary: str | None

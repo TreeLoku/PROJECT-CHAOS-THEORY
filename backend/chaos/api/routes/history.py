@@ -2,18 +2,17 @@
 
 from collections import defaultdict
 from collections.abc import Sequence
-from typing import Annotated, Any
+from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ...models import Company, Event, Market, NewsArticle, NewsArticleEvent, Region
-from ..deps import Before, Db, Id, Limit, LiveWorld, by_id
+from ..deps import Before, Db, Id, Keyword, Limit, LiveWorld, PathId, by_id
 from ..schemas import EventOut, EventPage, NewsOut, NewsPage, Ref
 
 router = APIRouter()
-Category = Annotated[str | None, Query(max_length=120)]
 
 
 def _events(session: Session, rows: Sequence[Event]) -> list[EventOut]:
@@ -38,7 +37,7 @@ def _events(session: Session, rows: Sequence[Event]) -> list[EventOut]:
 @router.get("/events", tags=["history"])
 def get_events(
     session: Db, world: LiveWorld, limit: Limit = 50, before: Before = None, major: bool | None = None,
-    category: Category = None, company_id: Id | None = None,
+    category: Keyword = None, company_id: Id | None = None,
 ) -> EventPage:
     """Newest first. `major=true` gives the milestones shown on the timeline."""
     query = select(Event).where(Event.world_id == world.id).order_by(Event.id.desc()).limit(limit + 1)
@@ -57,7 +56,7 @@ def get_events(
 
 @router.get("/news", tags=["history"])
 def get_news(
-    session: Db, world: LiveWorld, limit: Limit = 20, before: Before = None, category: Category = None
+    session: Db, world: LiveWorld, limit: Limit = 20, before: Before = None, category: Keyword = None
 ) -> NewsPage:
     query = select(NewsArticle).where(NewsArticle.world_id == world.id).order_by(NewsArticle.id.desc()).limit(limit + 1)
     if before:
@@ -70,7 +69,7 @@ def get_news(
 
 
 @router.get("/news/{article_id}", tags=["history"])
-def get_article(session: Db, world: LiveWorld, article_id: int) -> NewsOut:
+def get_article(session: Db, world: LiveWorld, article_id: PathId) -> NewsOut:
     row = session.scalar(select(NewsArticle).where(NewsArticle.id == article_id, NewsArticle.world_id == world.id))
     if row is None:
         raise HTTPException(404, "No such article.")

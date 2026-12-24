@@ -24,7 +24,7 @@ from ...models import (
     Supplier,
     World,
 )
-from ..deps import Before, Db, Limit, LiveWorld, company_refs, company_summaries, counts
+from ..deps import Before, Db, Limit, LiveWorld, PathId, company_refs, company_summaries, counts
 from ..schemas import (
     ActionOut,
     AgentActivityOut,
@@ -140,7 +140,7 @@ def get_ceos(session: Db, world: LiveWorld) -> list[CeoSummary]:
 
 
 @router.get("/ceos/{ceo_id}", tags=["ceos"])
-def get_ceo(session: Db, world: LiveWorld, ceo_id: int) -> CeoDetail:
+def get_ceo(session: Db, world: LiveWorld, ceo_id: PathId) -> CeoDetail:
     found = _ceos(session, world, ceo_id)
     if not found:
         raise HTTPException(404, "No such CEO.")
@@ -158,7 +158,7 @@ def get_ceo(session: Db, world: LiveWorld, ceo_id: int) -> CeoDetail:
 
 @router.get("/ceos/{ceo_id}/decisions", tags=["ceos"])
 def get_decisions(
-    session: Db, world: LiveWorld, ceo_id: int, limit: Limit = 20, before: Before = None
+    session: Db, world: LiveWorld, ceo_id: PathId, limit: Limit = 20, before: Before = None
 ) -> DecisionPage:
     agent = _agent_of(session, world, ceo_id)
     query = select(AgentDecision).where(AgentDecision.agent_id == agent.id).order_by(AgentDecision.id.desc())
@@ -172,7 +172,7 @@ def get_decisions(
 
 @router.get("/ceos/{ceo_id}/memory", tags=["ceos"])
 def get_memory(
-    session: Db, world: LiveWorld, ceo_id: int, limit: Annotated[int, Query(ge=1, le=200)] = 40
+    session: Db, world: LiveWorld, ceo_id: PathId, limit: Annotated[int, Query(ge=1, le=200)] = 40
 ) -> CeoMemoryOut:
     agent = _agent_of(session, world, ceo_id)
 
