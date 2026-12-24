@@ -163,11 +163,11 @@ async def live(websocket: WebSocket) -> None:
     if not origin_allowed(websocket) or crowded:
         await websocket.close(1013 if crowded else 1008)
         return
+    client.push({"type": "hello"})  # before joining the hub, so that nothing can overtake it
     hub.clients.add(client)  # before anything is awaited, so simultaneous connections cannot slip past the limits
     sender: asyncio.Task[None] | None = None
     try:
         await websocket.accept()
-        client.push({"type": "hello"})
         sender = asyncio.create_task(client.run())
         while (await websocket.receive())["type"] != "websocket.disconnect":
             pass  # nothing is accepted from clients; this only notices a disconnect

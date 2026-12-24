@@ -19,6 +19,12 @@ export interface Series {
 
 export type Point = { day: number } & Record<string, number | null>;
 
+/** The distance between points, in days. A day that is merely missing does not count as sampling. */
+export function stepOf(data: Point[]): number {
+  const gaps = data.slice(1).map((p, i) => p.day - (data[i]?.day ?? p.day));
+  return gaps.length > 0 ? Math.min(...gaps) : 1;
+}
+
 const TICK = { fill: "var(--color-muted)", fontSize: 12 };
 
 /**
@@ -39,6 +45,8 @@ export function TimeChart({ label, data, series, format, axisFormat = axis, heig
   const [asTable, setAsTable] = useState(false);
   if (data.length === 0) return <Empty>Nothing to plot yet. The first figures appear when a virtual day closes.</Empty>;
 
+  // Long ranges are sampled by the API, which must be visible: a point is one day, not a sum or an average.
+  const step = stepOf(data);
   const loud = series.filter((s) => !s.quiet);
   const fromZero = zero || series.some((s) => s.kind === "bar" || s.kind === "area");
   const columns: Column<Point>[] = [
@@ -60,6 +68,7 @@ export function TimeChart({ label, data, series, format, axisFormat = axis, heig
                 {s.name}
               </li>
             ))}
+          {step > 1 && <li className="text-muted">1 in every {step} days shown</li>}
         </ul>
         <button type="button" className="text-muted underline-offset-3 hover:text-ink hover:underline" onClick={() => setAsTable(!asTable)}>
           {asTable ? "Show chart" : "Show table"}

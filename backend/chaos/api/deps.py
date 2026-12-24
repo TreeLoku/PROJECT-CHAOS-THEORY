@@ -59,9 +59,14 @@ def last_closed_day(session: Session, world_id: int) -> int | None:
 
 
 def sampling(last_day: int, days: int) -> tuple[int, int]:
-    """First day and step between points, so that no series exceeds MAX_POINTS and the last day is included."""
+    """First day and step between points, so that no series exceeds MAX_POINTS and the last day is included.
+
+    Never a whole number of weeks: taxes and dividends fall on fixed days of a 7-day cycle, so such a series would show
+    only tax days, or none at all.
+    """
     first = max(1, last_day - days + 1)
-    return first, max(1, -(-(last_day - first + 1) // MAX_POINTS))
+    stride = max(1, -(-(last_day - first + 1) // MAX_POINTS))
+    return first, stride if stride % 7 else stride + 1
 
 
 def by_id(session: Session, model: Any, ids: Iterable[int | None]) -> dict[int | None, Any]:
@@ -88,6 +93,7 @@ def _totals(session: Session, world_id: int, since: int) -> dict[int, RowMapping
             CompanyFinance.company_id,
             func.sum(CompanyFinance.revenue).label("revenue"),
             func.sum(CompanyFinance.net_profit).label("profit"),
+            func.sum(CompanyFinance.units_sold).label("units"),
             func.coalesce(func.sum(CompanyFinance.revenue).filter(recent), 0).label("revenue_7d"),
             func.coalesce(func.sum(CompanyFinance.net_profit).filter(recent), 0).label("profit_7d"),
         )
@@ -134,7 +140,6 @@ def company_summaries(session: Session, world: World, company_id: int | None = N
             select(
                 Product.company_id,
                 func.count().filter(Product.status == "active").label("active"),
-                func.sum(Product.units_sold).label("sold"),
             )
             .where(Product.world_id == world.id)
             .group_by(Product.company_id)
@@ -159,7 +164,7 @@ def company_summaries(session: Session, world: World, company_id: int | None = N
                 reputation=company.reputation, awareness=company.awareness, satisfaction=company.satisfaction,
                 innovation=company.innovation, valuation=company.valuation, cash=cash,
                 headcount=headcount.get(company.id, 0),
-                active_products=stock.active if stock else 0, units_sold=int(stock.sold) if stock else 0,
+                active_products=stock.active if stock else 0, units_sold=total["units"] if total else 0,
                 revenue_7d=total["revenue_7d"] if total else ZERO, profit_7d=total["profit_7d"] if total else ZERO,
                 revenue_total=total["revenue"] if total else ZERO, profit_total=total["profit"] if total else ZERO,
                 # A company that closed has no share of today's market, whatever its last statement says.

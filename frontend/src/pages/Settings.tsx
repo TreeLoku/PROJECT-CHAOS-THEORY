@@ -55,7 +55,7 @@ function SpeedForm({ speed }: { speed: number }) {
       className="space-y-3"
       onSubmit={(event) => {
         event.preventDefault();
-        save.mutate({ speed: Number(value) }, { onSuccess: () => setDraft(null) });
+        save.mutate({ speed: Number(value) }, { onSuccess: () => setDraft((now) => (now === value ? null : now)) });
       }}
     >
       <Field label="Speed, virtual hours per real minute" hint={Number.isFinite(minutes) && minutes > 0 ? `A virtual day takes ${minutes < 1 ? `${decimal(minutes * 60, 1)} seconds` : `${decimal(minutes, 1)} minutes`}.` : undefined}>
@@ -89,7 +89,10 @@ function PolicyForm({ world }: { world: Schema<"WorldSettings"> }) {
         corporate_tax_rate: draft.corporate === undefined ? null : fraction(corporate, 4),
         base_interest_rate: draft.interest === undefined ? null : fraction(interest, 6),
       },
-      { onSuccess: () => setDraft({}) },
+      {
+        // Something typed while the save was running has not been saved yet, so it stays.
+        onSuccess: () => setDraft((now) => Object.fromEntries(Object.entries(now).filter(([key, typed]) => typed !== draft[key as keyof typeof draft]))),
+      },
     );
   }
   return (
@@ -147,10 +150,13 @@ function ResetForm() {
   );
 }
 
+/** The most the API returns. */
+const MOST_AUDITS = 200;
+
 function AuditTrail() {
-  const audit = useApi<Schema<"AuditOut">[]>("fixed", "/audit", { limit: 50 });
+  const audit = useApi<Schema<"AuditOut">[]>("fixed", "/audit", { limit: MOST_AUDITS });
   return (
-    <Pane title="Administrator log" note="Every control used on this world, newest first." flush>
+    <Pane title="Administrator log" note={`Controls used on this world, newest first${(audit.data?.length ?? 0) < MOST_AUDITS ? "" : `. Only the last ${MOST_AUDITS} are shown`}.`} flush>
       <Loaded query={audit}>
         {(rows) =>
           rows.length ? (
@@ -208,7 +214,7 @@ function Configuration({ settings }: { settings: Schema<"SettingsOut"> }) {
 
 export function Settings() {
   const session = useSession();
-  const settings = useApi<Schema<"SettingsOut">>("day", "/world/settings");
+  const settings = useApi<Schema<"SettingsOut">>("hour", "/world/settings");
   const logout = useCommand("POST", "/auth/logout");
   const admin = session.data?.admin ?? false;
   const world = settings.data?.world;

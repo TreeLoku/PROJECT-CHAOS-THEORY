@@ -114,11 +114,14 @@ export function Button({ tone = "plain", className = "", ...props }: { tone?: "p
   );
 }
 
-export function LoadOlder({ feed }: { feed: { hasNextPage: boolean; isFetchingNextPage: boolean; fetchNextPage: () => unknown } }) {
+export function LoadOlder({ feed }: { feed: { hasNextPage: boolean; isFetchingNextPage: boolean; olderError: Error | null; fetchNextPage: () => unknown } }) {
   if (!feed.hasNextPage) return null;
   return (
-    <Button className="mt-4" disabled={feed.isFetchingNextPage} onClick={() => void feed.fetchNextPage()}>
-      {feed.isFetchingNextPage ? "Loading" : "Load older"}
-    </Button>
+    <div className="mt-4">
+      <Button disabled={feed.isFetchingNextPage} onClick={() => void feed.fetchNextPage()}>
+        {feed.isFetchingNextPage ? "Loading" : "Load older"}
+      </Button>
+      {feed.olderError && <p role="alert" className="mt-1 text-sm text-down">{feed.olderError.message}</p>}
+    </div>
   );
 }

@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../App.tsx";
 import { togglePick } from "./Leaderboard.tsx";
+import { author } from "./News.tsx";
 import { fraction } from "./Settings.tsx";
 
 const status = {
@@ -57,11 +58,13 @@ afterEach(() => {
 });
 
 function open(path: string) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}><App /></MemoryRouter>
     </QueryClientProvider>,
   );
+  return client;
 }
 
 it.each(["/", "/companies", "/ceos", "/economy", "/marketplace", "/news", "/leaderboard", "/timeline", "/agents", "/settings"])(
@@ -127,4 +130,83 @@ it("keeps each company's colour slot while others come and go", () => {
 
 it("turns percentages into exact fractions", () => {
   expect([fraction("8", 4), fraction("0.06", 6), fraction("12.345", 4)]).toEqual(["0.0800", "0.000600", "0.1235"]);
+});
+
+const inflated = (day: number) => ({
+  day, gdp: "1", consumer_spending: "1", company_revenue: "1", company_profit: "1", company_cash: "1", company_valuation: "1",
+  government_cash: "1", household_cash: "1", outstanding_loans: "0", money_supply: "4", average_wage: "1", price_index: 100, inflation: 0,
+  growth: 0, unemployment: 0, confidence: 1, active_companies: 12, transactions: 1, resource_prices: {},
+});
+
+it("does not report inflation before there is a week to compare with", async () => {
+  answers["/economy/overview"] = { ...(answers["/economy/overview"] as object), latest: inflated(7) };
+  open("/");
+  expect(await screen.findByText("known from day 8")).toBeTruthy();
+  cleanup();
+  answers["/economy/overview"] = { ...(answers["/economy/overview"] as object), latest: inflated(8) };
+  open("/");
+  expect(await screen.findByText("price index 100.0")).toBeTruthy();
+});
+
+it("says when a chart leaves days out", async () => {
+  answers["/economy/history"] = { stride: 3, days: [inflated(4), inflated(7), inflated(10)] };
+  open("/");
+  expect(await screen.findByText("1 in every 3 days shown")).toBeTruthy();
+});
+
+it("keeps a rate that was typed while another one was being saved", async () => {
+  answers["/auth/session"] = { admin: true, admin_enabled: true };
+  open("/settings");
+  const sales = await screen.findByLabelText("Sales tax, %");
+  await userEvent.clear(sales);
+  await userEvent.type(sales, "9");
+  const answer = fetch;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (init.method === "GET") await held;
+    return answer(url, init);
+  });
+  await userEvent.click(screen.getByRole("button", { name: "Save rates" }));
+  const corporate = screen.getByLabelText("Corporate tax, %");
+  await userEvent.clear(corporate);
+  await userEvent.type(corporate, "33");
+  answers["/world/settings"] = { ...(answers["/world/settings"] as object), world: { ...world, sales_tax_rate: "0.0900" } };
+  release();
+  expect(await screen.findByText("Rates saved.")).toBeTruthy();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save rates" })).toHaveProperty("disabled", false));
+  expect(screen.getByLabelText("Corporate tax, %")).toHaveProperty("value", "33");
+  await userEvent.click(screen.getByRole("button", { name: "Save rates" }));
+  expect(sent.at(-1)?.body).toEqual({ sales_tax_rate: null, corporate_tax_rate: "0.3300", base_interest_rate: null });
+});
+
+it("drops the error of an earlier control once a later one works", async () => {
+  answers["/auth/session"] = { admin: true, admin_enabled: true };
+  const answer = fetch;
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) =>
+    url.endsWith("/simulation/step") ? Promise.resolve(Response.json({ detail: "Too many steps." }, { status: 409 })) : answer(url, init));
+  open("/");
+  await userEvent.click(await screen.findByRole("button", { name: "Step 1 hour" }));
+  expect(await screen.findByText("Too many steps.")).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Start" }));
+  await waitFor(() => expect(screen.queryByText("Too many steps.")).toBeNull());
+});
+
+it("says so when figures on screen could not be refreshed", async () => {
+  const client = open("/companies");
+  await screen.findByRole("heading", { level: 1, name: "Companies" });
+  await waitFor(() => expect(screen.queryByText("Loading")).toBeNull());
+  expect(screen.queryByText(/could not be refreshed/)).toBeNull();
+  const answer = fetch;
+  vi.stubGlobal("fetch", () => Promise.resolve(Response.json({ detail: "Too many requests." }, { status: 429 })));
+  void client.invalidateQueries();
+  expect(await screen.findByText(/could not be refreshed/)).toBeTruthy();
+  vi.stubGlobal("fetch", answer);
+  void client.invalidateQueries();
+  await waitFor(() => expect(screen.queryByText(/could not be refreshed/)).toBeNull());
+});
+
+it("names the newswire as author and says when an AI rewrote the article", () => {
+  expect(author({ author: "template" })).toBe("Novara Newswire");
+  expect(author({ author: "anthropic" })).toBe("Novara Newswire, rewritten by AI");
 });

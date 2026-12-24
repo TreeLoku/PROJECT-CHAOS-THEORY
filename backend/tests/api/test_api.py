@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from chaos import config
 from chaos.api import security
 from chaos.api.app import create_app
+from chaos.api.deps import sampling
 from chaos.db import transaction
 from chaos.models import (
     Agent,
@@ -116,7 +117,7 @@ def test_statements_sampling_and_totals(client: TestClient, world_id: int) -> No
         assert company
         company_id = company.id
         for day in range(1, 1001):
-            session.add(CompanyFinance(world_id=world_id, company_id=company_id, day=day, revenue=Decimal("10.01"), net_profit=1))
+            session.add(CompanyFinance(world_id=world_id, company_id=company_id, day=day, revenue=Decimal("10.01"), net_profit=1, units_sold=2))
             add_day(session, world_id, day, gdp=2)
     short = client.get(f"/api/companies/{company_id}/financials?days=30").json()
     assert short["stride"] == 1 and [d["day"] for d in short["days"]] == list(range(971, 1001))
@@ -124,6 +125,38 @@ def test_statements_sampling_and_totals(client: TestClient, world_id: int) -> No
     assert long["stride"] == 3 and len(long["days"]) <= 400 and long["days"][-1]["day"] == 1000
     detail = client.get(f"/api/companies/{company_id}").json()
     assert (detail["revenue_total"], detail["revenue_7d"], detail["profit_7d"]) == ("10010.00", "70.07", "7.00")
+    assert detail["units_sold"] == 2000  # what this company sold, whoever owns the products now
+
+
+def test_sampling_never_follows_the_weekly_tax_cycle() -> None:
+    for last in range(1, 6000):
+        first, stride = sampling(last, 5000)
+        assert stride == 1 or stride % 7
+        assert (last - first) // stride + 1 <= 400
+
+
+def test_counters_of_the_day_are_empty_until_production_starts(client: TestClient, world_id: int) -> None:
+    with transaction() as session:
+        company = session.scalars(select(Company).order_by(Company.id)).first()
+        market = session.scalars(select(Market).where(Market.key == "food")).one()
+        world = session.get(World, world_id)
+        assert company and world
+        session.add(Product(
+            world_id=world_id, company_id=company.id, market_id=market.id, name="Loaf", tier="standard", price=5, quality=50,
+            status="active", launched_day=1, sold_today=9, produced_today=8, unmet_demand=7,
+        ))
+        world.current_tick = 24 + 5  # day 2, 05:00: the counters are still those of day 1
+
+    def counters() -> tuple[int, int, int]:
+        loaf = client.get("/api/marketplace").json()[0]
+        return loaf["sold_today"], loaf["produced_today"], loaf["unmet_demand"]
+
+    assert counters() == (0, 0, 0)
+    with transaction() as session:
+        world = session.get(World, world_id)
+        assert world
+        world.current_tick = 24 + 6
+    assert counters() == (9, 8, 7)
 
 
 def test_events_page_without_gaps_or_repeats(client: TestClient, world_id: int) -> None:

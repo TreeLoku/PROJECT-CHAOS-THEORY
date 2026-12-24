@@ -18,6 +18,10 @@ const CATEGORIES = [
   { value: "bankruptcy", label: "Bankruptcies" },
 ];
 
+/** An article is signed with the name of the AI provider only when that provider rewrote it (backend/chaos/agents/news.py). */
+export const author = (article: Pick<Article, "author">) =>
+  article.author === "anthropic" ? "Novara Newswire, rewritten by AI" : "Novara Newswire";
+
 const LEAD_DAYS = 7;
 
 /** The most important article of the latest seven days. The newest wins a tie. */
@@ -64,7 +68,7 @@ function Lead({ article }: { article: Article }) {
     <article className="grid gap-x-12 gap-y-3 py-2 xl:grid-cols-[3fr_2fr]">
       <h2 className="wide text-2xl leading-tight font-semibold text-balance md:text-3xl">{article.headline}</h2>
       <div className="max-w-prose">
-        <p className="text-sm text-muted">Day {article.day}, {article.author}</p>
+        <p className="text-sm text-muted">Day {article.day}, {author(article)}</p>
         {article.body !== article.headline && <p className="mt-1 text-lg">{article.body}</p>}
         <Companies article={article} />
         <Sources article={article} />
