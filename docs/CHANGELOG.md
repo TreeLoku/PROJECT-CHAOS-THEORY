@@ -5,6 +5,7 @@
 **Added**
 * CEOs have a day: every decision that needs a talk or a trip becomes a visit with a place, a time and a recorded outcome.
 * A new decision, `visit_business`: look around at a rival, or get to know its CEO.
+* A 3D city on `/world`: the simulation's own buildings, companies, deliveries and clock, to fly over and walk through.
 
 **Changed**
 * Supplier contracts and offers to other companies take effect at the end of the meeting, no longer at 06.

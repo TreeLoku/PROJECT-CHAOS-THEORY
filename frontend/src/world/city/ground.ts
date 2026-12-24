@@ -35,7 +35,10 @@ export function drawGround(plan: Plan): GroundMeshes {
     ring(b.solid, cell.kerb, lip, 0.004, GROUND.kerb);
     ring(b.paving, lip, cell.build, 0, GROUND.paving);
     if (cell.use === "canal") canal(b.solid, cell);
-    else if (cell.use === "park") b.grass.ground(cell.build, 0.03, GROUND.grass);
+    else if (cell.use === "park") {
+      b.grass.ground(cell.build, 0.03, GROUND.grass);
+      parkPaths(b.plaza, cell);
+    }
     else if (cell.use === "square") b.plaza.ground(cell.build, 0.004, GROUND.plaza);
     else {
       b.plaza.ground(cell.build, -0.01, GROUND.yard);
@@ -61,6 +64,24 @@ function ring(b: Builder, outer: Quad, inner: Quad, y: number, colour: string) {
   for (let i = 0; i < 4; i += 1) {
     const j = (i + 1) % 4;
     b.ground([outer[i]!, outer[j]!, inner[j]!, inner[i]!], y, colour);
+  }
+}
+
+/** Gravel from the middle of every side to a round path, with the lawn inside it. */
+function parkPaths(b: Builder, cell: Cell) {
+  const [gravel, y] = ["#cbb994", 0.045];
+  const strip = (u0: number, v0: number, u1: number, v1: number) =>
+    b.ground([middleOf(cell, u0, v0), middleOf(cell, u1, v0), middleOf(cell, u1, v1), middleOf(cell, u0, v1)], y, gravel);
+  const [r0, r1] = [0.15, 0.185];
+  const flat = Math.hypot(...sub(cell.build[1], cell.build[0])) / Math.hypot(...sub(cell.build[3], cell.build[0]));
+  const on = (t: number, r: number) => middleOf(cell, 0.5 + Math.sin(t) * r, 0.5 - Math.cos(t) * r * flat);
+  strip(0.485, 0, 0.515, 0.5 - r0 * flat);
+  strip(0.485, 0.5 + r0 * flat, 0.515, 1);
+  strip(0, 0.5 - 0.015 * flat, 0.5 - r0, 0.5 + 0.015 * flat);
+  strip(0.5 + r0, 0.5 - 0.015 * flat, 1, 0.5 + 0.015 * flat);
+  for (let i = 0; i < 36; i += 1) {
+    const [t, u] = [(i / 36) * 2 * Math.PI, ((i + 1) / 36) * 2 * Math.PI];
+    b.ground([on(t, r1), on(u, r1), on(u, r0), on(t, r0)], y + 0.002, gravel);
   }
 }
 
