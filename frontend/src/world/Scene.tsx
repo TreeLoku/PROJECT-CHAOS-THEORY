@@ -6,6 +6,7 @@ import { Buildings } from "./city/Buildings.tsx";
 import { Furniture } from "./city/Furniture.tsx";
 import { Ground } from "./city/Ground.tsx";
 import { Labels } from "./city/Labels.tsx";
+import { releaseMaterials } from "./city/materials.ts";
 import { Nature } from "./city/Nature.tsx";
 import { Sky, type Focus } from "./city/Sky.tsx";
 import { Vehicles } from "./city/Vehicles.tsx";
@@ -13,7 +14,7 @@ import type { WorldClock } from "./clock.ts";
 import type { PeopleState } from "./data.ts";
 import type { City } from "./layout/map.ts";
 import { signature } from "./contract.ts";
-import { FollowCamera, getPersonPose, People } from "./people/index.tsx";
+import { FollowCamera, getPersonPose, People, releaseShared } from "./people/index.tsx";
 import { poseOf, setPoseSource } from "./poses.ts";
 import { actions, useView } from "./store.ts";
 import { TestHook } from "./TestHook.tsx";
@@ -24,6 +25,10 @@ export function Scene({ state, city, clock }: { state: PeopleState; city: City; 
   const focus = useMemo<Focus>(() => ({ x: 0, z: 0, distance: 300, heading: 0 }), []);
   const labels = useRef<HTMLDivElement>(null);
   const { ceos } = state.city;
+  useEffect(() => () => {
+    releaseMaterials();
+    releaseShared();
+  }, []);
   useEffect(() => {
     setPoseSource(getPersonPose);
     return () => setPoseSource(null);

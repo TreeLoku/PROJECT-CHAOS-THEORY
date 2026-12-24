@@ -61,10 +61,21 @@ describe("the clock of the world", () => {
     expect(clock.read()).toBe(0.5);
   });
 
-  it("keeps moving between answers at high speed", () => {
-    const { clock, run } = setup(running(100, 0, 240));
-    run(3);
-    expect(clock.read()).toBeGreaterThan(110);
+  it.each([[600, 4.5], [600, 10], [40, 0.66]])("plays the booked hours at speed %i when %f are booked a second, never ahead of them", (speed, perSecond) => {
+    const { clock, run } = setup(running(100, 0, speed));
+    let tick = 100;
+    let still = 0;
+    for (let answer = 1; answer <= 12; answer += 1) {
+      tick = 100 + Math.floor(answer * 2 * perSecond);
+      clock.sync(running(tick, 0, speed));
+      const values = run(2);
+      expect(Math.max(...values)).toBeLessThan(tick + 1);
+      if (answer > 5) still += values.filter((v, i) => i > 0 && v === values[i - 1]).length;
+    }
+    expect(clock.read()).toBeGreaterThan(tick - 4 * perSecond - 2);
+    expect(still).toBeLessThan(7 * 120 * 0.1); // it keeps moving between two answers
+    clock.sync(running(tick, 0, 1));
+    expect(Math.max(...run(6))).toBeLessThan(tick + 1);
   });
 
   it("knows the day and the hour", () => {
