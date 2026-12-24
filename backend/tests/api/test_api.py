@@ -18,6 +18,7 @@ from chaos.db import transaction
 from chaos.models import (
     Agent,
     AgentDecision,
+    AiCall,
     AuditLog,
     Brand,
     BrandDay,
@@ -245,6 +246,84 @@ def test_decisions_name_what_they_mention_and_survive_nonsense(client: TestClien
             session.add(DecisionAction(decision_id=decision.id, position=position, type="propose", parameters={"company_id": value}))
     actions = client.get(f"/api/ceos/{company.ceo_id}/decisions").json()["items"][0]["actions"]
     assert [a["names"] for a in actions] == [{"company_id": company.name}] + [{}] * 6
+
+
+def configure_ai(monkeypatch: pytest.MonkeyPatch, **values: str) -> None:
+    for name, value in values.items():
+        monkeypatch.setenv(f"CHAOS_{name.upper()}", value)
+    config.get_settings.cache_clear()
+
+
+def add_decision(session: Session, world_id: int, agent: Agent, day: int, source: str, error: str | None = None) -> None:
+    company = session.scalars(select(Company).where(Company.ceo_id == agent.ceo_id)).one()
+    real = source in ("ai", "cached")
+    session.add(AgentDecision(
+        world_id=world_id, agent_id=agent.id, company_id=company.id, day=day, decision_type="hold", risk_assessment="low",
+        provider="anthropic" if real else "mock", model="claude-x" if real else "strategist-1", source=source,
+        used_fallback=source == "fallback", error=error,
+    ))
+
+
+def add_call(session: Session, world_id: int, agent: Agent, day: int, *, ok: bool = True, provider: str = "anthropic", **values: object) -> None:
+    session.add(AiCall(world_id=world_id, agent_id=agent.id, day=day, category="ceo", provider=provider, model="claude-x", ok=ok, **values))
+
+
+def test_activity_keeps_real_ai_apart_from_everything_else(client: TestClient, world_id: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    configure_ai(monkeypatch, ai_provider="anthropic", anthropic_api_key="secret-key")
+    with transaction() as session:
+        real, mock, cached, fallback = session.scalars(select(Agent).where(Agent.ceo_id.is_not(None)).order_by(Agent.id).limit(4)).all()
+        add_decision(session, world_id, real, 1, "ai")
+        add_decision(session, world_id, mock, 1, "mock")
+        add_decision(session, world_id, cached, 1, "cached")
+        add_decision(session, world_id, fallback, 1, "fallback", "timed out: secret detail")
+        # The first answer was no use, the second was.
+        add_call(session, world_id, real, 1, ok=False, error="bad", input_tokens=100, output_tokens=10, cost_usd=Decimal("0.01"), latency_ms=1000)
+        add_call(session, world_id, real, 1, input_tokens=200, output_tokens=20, cache_read_tokens=50, cost_usd=Decimal("0.02"), latency_ms=2000)
+        add_call(session, world_id, mock, 1, provider="mock", latency_ms=1)
+        add_call(session, world_id, fallback, 1, ok=False, error="timed out: secret detail", usage_estimated=True,
+                 input_tokens=5000, output_tokens=16000, cost_usd=Decimal("0.5"), latency_ms=9000)
+    response = client.get("/api/agents/activity")
+    assert "secret" not in response.text
+    activity = response.json()
+    assert activity["decisions_by_source"] == {"ai": 1, "mock": 1, "cached": 1, "fallback": 1}
+    total = activity["total"]
+    assert (total["requests"], total["failed"], total["assumed_requests"]) == (3, 2, 1)
+    assert (total["input_tokens"], total["output_tokens"], total["cache_read_tokens"], Decimal(total["cost_usd"])) == (300, 30, 50, Decimal("0.03"))
+    assert (total["assumed_tokens"], Decimal(total["assumed_cost_usd"])) == (21000, Decimal("0.5"))
+    assert activity["tokens_today"] == 21330
+    assert [u["provider"] for u in activity["usage"]] == ["anthropic"]
+    assert activity["ai"]["mode"] == "active"
+    decisions = {d["source"]: d for d in activity["recent_decisions"]}
+    assert decisions["mock"]["usage"] is None and decisions["cached"]["usage"] is None
+    usage = decisions["ai"]["usage"]
+    assert (usage["requests"], usage["failed"], usage["input_tokens"], usage["latency_ms"], usage["model"]) == (2, 1, 300, 3000, "claude-x")
+    assert decisions["fallback"]["error"] == "timed out" and decisions["fallback"]["usage"]["input_tokens"] == 0
+    assert {a["last_decision_source"]: a["last_latency_ms"] for a in activity["agents"]} == {"ai": 3000, "mock": 0, "cached": None, "fallback": 9000, None: None}
+
+
+def test_activity_says_which_mode_is_active(client: TestClient, world_id: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    def mode() -> tuple[str, str | None]:
+        ai = client.get("/api/agents/activity").json()["ai"]
+        return ai["mode"], ai["last_error"]
+
+    assert mode() == ("mock", None)
+    configure_ai(monkeypatch, ai_provider="anthropic", anthropic_api_key="")
+    assert mode() == ("no_key", None)
+    configure_ai(monkeypatch, anthropic_api_key="secret-key")
+    assert mode() == ("waiting", None)
+    with transaction() as session:
+        first, second = session.scalars(select(Agent).where(Agent.ceo_id.is_not(None)).order_by(Agent.id).limit(2)).all()
+        add_call(session, world_id, first, 1, ok=False, error="rate limited: detail")
+    assert mode() == ("failing", "rate limited")
+    with transaction() as session:
+        add_call(session, world_id, second, 1, input_tokens=10, cost_usd=Decimal("1"))
+    assert mode() == ("active", None)
+    configure_ai(monkeypatch, ai_total_cost_budget_usd="1")
+    assert mode() == ("budget_reached", None)
+    configure_ai(monkeypatch, ai_total_cost_budget_usd="25")
+    with transaction() as session:
+        add_decision(session, world_id, first, 1, "fallback", "AI budget reached")
+    assert mode() == ("budget_reached", None)
 
 
 @pytest.mark.parametrize("path", ["/api/companies/999999", "/api/ceos/999999", "/api/ceos/999999/memory", "/api/news/999999"])

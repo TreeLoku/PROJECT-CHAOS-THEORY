@@ -61,13 +61,27 @@
       "title": "Agents",
       "type": "array"
      },
-     "cost_total_usd": {
-      "title": "Cost Total Usd",
-      "type": "string"
+     "ai": {
+      "$ref": "#/components/schemas/AiMode"
      },
      "daily_token_budget": {
       "title": "Daily Token Budget",
       "type": "integer"
+     },
+     "decisions_by_source": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "propertyNames": {
+       "enum": [
+        "ai",
+        "mock",
+        "cached",
+        "fallback"
+       ]
+      },
+      "title": "Decisions By Source",
+      "type": "object"
      },
      "decisions_by_status": {
       "additionalProperties": {
@@ -75,10 +89,6 @@
       },
       "title": "Decisions By Status",
       "type": "object"
-     },
-     "fallback_decisions": {
-      "title": "Fallback Decisions",
-      "type": "integer"
      },
      "recent_decisions": {
       "items": {
@@ -88,14 +98,20 @@
       "type": "array"
      },
      "tokens_today": {
+      "description": "What counts for the budget: actual plus assumed",
       "title": "Tokens Today",
       "type": "integer"
+     },
+     "total": {
+      "$ref": "#/components/schemas/AiUsage",
+      "description": "Every real AI request of this world. The offline strategist is not one"
      },
      "total_cost_budget_usd": {
       "title": "Total Cost Budget Usd",
       "type": "number"
      },
      "usage": {
+      "description": "The same per model and purpose",
       "items": {
        "$ref": "#/components/schemas/ProviderUsage"
       },
@@ -107,11 +123,12 @@
      "agents",
      "decisions_by_status",
      "actions_by_status",
-     "fallback_decisions",
+     "ai",
+     "decisions_by_source",
+     "total",
      "usage",
      "tokens_today",
      "daily_token_budget",
-     "cost_total_usd",
      "total_cost_budget_usd",
      "recent_decisions"
     ],
@@ -159,6 +176,23 @@
        }
       ],
       "title": "Last Decision Day"
+     },
+     "last_decision_source": {
+      "anyOf": [
+       {
+        "enum": [
+         "ai",
+         "mock",
+         "cached",
+         "fallback"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Decision Source"
      },
      "last_decision_status": {
       "anyOf": [
@@ -213,13 +247,74 @@
      "status_since",
      "last_decision_day",
      "last_decision_status",
+     "last_decision_source",
      "last_latency_ms"
     ],
     "title": "AgentOut",
     "type": "object"
    },
+   "AiMode": {
+    "description": "Who takes the decisions now, judged by the configuration and by what the last requests did.",
+    "properties": {
+     "fallback": {
+      "title": "Fallback",
+      "type": "string"
+     },
+     "last_error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Kind of error; details are in the server log",
+      "title": "Last Error"
+     },
+     "mode": {
+      "enum": [
+       "mock",
+       "no_key",
+       "budget_reached",
+       "failing",
+       "waiting",
+       "active"
+      ],
+      "title": "Mode",
+      "type": "string"
+     },
+     "model": {
+      "title": "Model",
+      "type": "string"
+     },
+     "provider": {
+      "title": "Provider",
+      "type": "string"
+     },
+     "think_every_days": {
+      "title": "Think Every Days",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "mode",
+     "provider",
+     "model",
+     "think_every_days",
+     "fallback",
+     "last_error"
+    ],
+    "title": "AiMode",
+    "type": "object"
+   },
    "AiSettings": {
     "properties": {
+     "ai_fallback": {
+      "description": "What a CEO does when its AI request fails: mock or hold",
+      "title": "Ai Fallback",
+      "type": "string"
+     },
      "ai_news": {
       "title": "Ai News",
       "type": "boolean"
@@ -235,6 +330,11 @@
      "ceo_model": {
       "title": "Ceo Model",
       "type": "string"
+     },
+     "ceo_think_every_days": {
+      "description": "1 is a new decision every virtual day",
+      "title": "Ceo Think Every Days",
+      "type": "integer"
      },
      "concurrency": {
       "title": "Concurrency",
@@ -281,6 +381,8 @@
      "ceo_effort",
      "news_effort",
      "ai_news",
+     "ceo_think_every_days",
+     "ai_fallback",
      "max_output_tokens",
      "timeout_seconds",
      "max_attempts",
@@ -289,6 +391,73 @@
      "total_cost_budget_usd"
     ],
     "title": "AiSettings",
+    "type": "object"
+   },
+   "AiUsage": {
+    "description": "Real requests to an AI provider. Assumed figures belong to requests that timed out: the provider reported no usage,\nso a worst case is held against the budget. They are never part of the actual figures.",
+    "properties": {
+     "assumed_cost_usd": {
+      "title": "Assumed Cost Usd",
+      "type": "string"
+     },
+     "assumed_requests": {
+      "title": "Assumed Requests",
+      "type": "integer"
+     },
+     "assumed_tokens": {
+      "title": "Assumed Tokens",
+      "type": "integer"
+     },
+     "cache_read_tokens": {
+      "title": "Cache Read Tokens",
+      "type": "integer"
+     },
+     "cache_write_tokens": {
+      "title": "Cache Write Tokens",
+      "type": "integer"
+     },
+     "cost_usd": {
+      "description": "Reported tokens at list prices",
+      "title": "Cost Usd",
+      "type": "string"
+     },
+     "failed": {
+      "title": "Failed",
+      "type": "integer"
+     },
+     "input_tokens": {
+      "description": "Reported by the provider, cached tokens included",
+      "title": "Input Tokens",
+      "type": "integer"
+     },
+     "latency_ms": {
+      "description": "All requests together",
+      "title": "Latency Ms",
+      "type": "integer"
+     },
+     "output_tokens": {
+      "title": "Output Tokens",
+      "type": "integer"
+     },
+     "requests": {
+      "title": "Requests",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "requests",
+     "failed",
+     "input_tokens",
+     "output_tokens",
+     "cache_read_tokens",
+     "cache_write_tokens",
+     "cost_usd",
+     "latency_ms",
+     "assumed_requests",
+     "assumed_tokens",
+     "assumed_cost_usd"
+    ],
+    "title": "AiUsage",
     "type": "object"
    },
    "AuditOut": {
@@ -1288,13 +1457,31 @@
       "title": "Risk Assessment",
       "type": "string"
      },
+     "source": {
+      "description": "ai: a real model answered. mock: the offline strategist, as configured. cached: the CEO kept to its last real decision. fallback: real AI failed or had no budget",
+      "enum": [
+       "ai",
+       "mock",
+       "cached",
+       "fallback"
+      ],
+      "title": "Source",
+      "type": "string"
+     },
      "status": {
       "title": "Status",
       "type": "string"
      },
-     "used_fallback": {
-      "title": "Used Fallback",
-      "type": "boolean"
+     "usage": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/DecisionUsage"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Null when no real AI was asked, so there is nothing to report"
      }
     },
     "required": [
@@ -1309,7 +1496,8 @@
      "risk_assessment",
      "provider",
      "model",
-     "used_fallback",
+     "source",
+     "usage",
      "error",
      "latency_ms",
      "outcome_score",
@@ -1346,6 +1534,82 @@
      "next_before"
     ],
     "title": "DecisionPage",
+    "type": "object"
+   },
+   "DecisionUsage": {
+    "properties": {
+     "assumed_cost_usd": {
+      "title": "Assumed Cost Usd",
+      "type": "string"
+     },
+     "assumed_requests": {
+      "title": "Assumed Requests",
+      "type": "integer"
+     },
+     "assumed_tokens": {
+      "title": "Assumed Tokens",
+      "type": "integer"
+     },
+     "cache_read_tokens": {
+      "title": "Cache Read Tokens",
+      "type": "integer"
+     },
+     "cache_write_tokens": {
+      "title": "Cache Write Tokens",
+      "type": "integer"
+     },
+     "cost_usd": {
+      "description": "Reported tokens at list prices",
+      "title": "Cost Usd",
+      "type": "string"
+     },
+     "failed": {
+      "title": "Failed",
+      "type": "integer"
+     },
+     "input_tokens": {
+      "description": "Reported by the provider, cached tokens included",
+      "title": "Input Tokens",
+      "type": "integer"
+     },
+     "latency_ms": {
+      "description": "All requests together",
+      "title": "Latency Ms",
+      "type": "integer"
+     },
+     "model": {
+      "title": "Model",
+      "type": "string"
+     },
+     "output_tokens": {
+      "title": "Output Tokens",
+      "type": "integer"
+     },
+     "provider": {
+      "title": "Provider",
+      "type": "string"
+     },
+     "requests": {
+      "title": "Requests",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "requests",
+     "failed",
+     "input_tokens",
+     "output_tokens",
+     "cache_read_tokens",
+     "cache_write_tokens",
+     "cost_usd",
+     "latency_ms",
+     "assumed_requests",
+     "assumed_tokens",
+     "assumed_cost_usd",
+     "provider",
+     "model"
+    ],
+    "title": "DecisionUsage",
     "type": "object"
    },
    "EconomyHistory": {
@@ -2662,12 +2926,24 @@
    },
    "ProviderUsage": {
     "properties": {
-     "average_latency_ms": {
-      "title": "Average Latency Ms",
-      "type": "number"
+     "assumed_cost_usd": {
+      "title": "Assumed Cost Usd",
+      "type": "string"
      },
-     "calls": {
-      "title": "Calls",
+     "assumed_requests": {
+      "title": "Assumed Requests",
+      "type": "integer"
+     },
+     "assumed_tokens": {
+      "title": "Assumed Tokens",
+      "type": "integer"
+     },
+     "cache_read_tokens": {
+      "title": "Cache Read Tokens",
+      "type": "integer"
+     },
+     "cache_write_tokens": {
+      "title": "Cache Write Tokens",
       "type": "integer"
      },
      "category": {
@@ -2675,15 +2951,22 @@
       "type": "string"
      },
      "cost_usd": {
+      "description": "Reported tokens at list prices",
       "title": "Cost Usd",
       "type": "string"
      },
-     "failures": {
-      "title": "Failures",
+     "failed": {
+      "title": "Failed",
       "type": "integer"
      },
      "input_tokens": {
+      "description": "Reported by the provider, cached tokens included",
       "title": "Input Tokens",
+      "type": "integer"
+     },
+     "latency_ms": {
+      "description": "All requests together",
+      "title": "Latency Ms",
       "type": "integer"
      },
      "model": {
@@ -2697,18 +2980,27 @@
      "provider": {
       "title": "Provider",
       "type": "string"
+     },
+     "requests": {
+      "title": "Requests",
+      "type": "integer"
      }
     },
     "required": [
-     "provider",
-     "model",
-     "category",
-     "calls",
-     "failures",
+     "requests",
+     "failed",
      "input_tokens",
      "output_tokens",
+     "cache_read_tokens",
+     "cache_write_tokens",
      "cost_usd",
-     "average_latency_ms"
+     "latency_ms",
+     "assumed_requests",
+     "assumed_tokens",
+     "assumed_cost_usd",
+     "provider",
+     "model",
+     "category"
     ],
     "title": "ProviderUsage",
     "type": "object"

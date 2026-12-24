@@ -61,12 +61,38 @@ Each profile has an archetype and six traits, stored in `ceos`. They act in two 
 `mock` is a real player and not canned text: it works from the same report, under the same rules. It is not a language model, so
 its texts are assembled from phrases. A claude.ai subscription does not include API credit.
 
-**Status of the Claude provider:** tested against a simulated client only. It has not made a real API call yet.
+**Status of the Claude provider:** tested against a local stand-in for the API only. It has not made a real API call yet; `chaos ai-check`
+does that.
+
+### Where a decision came from
+
+`agent_decisions.source` says it for every decision:
+
+| Source | Meaning |
+|---|---|
+| `ai` | a real model answered and the answer passed the checks |
+| `mock` | the offline strategist, because `CHAOS_AI_PROVIDER=mock` |
+| `cached` | no request that day: the CEO keeps to its last real decision (`CHAOS_CEO_THINK_EVERY_DAYS` above 1) |
+| `fallback` | a real model was configured but gave no usable answer; `error` says why |
+
+A CEO thinks before its turn when its company is in trouble, is not founded yet or has an offer to answer.
+
+### Testing real AI
+
+```
+docker compose build worker
+docker compose run --rm worker chaos ai-check
+```
+
+It needs `CHAOS_ANTHROPIC_API_KEY` in `.env` and works whatever `CHAOS_AI_PROVIDER` says. It runs two days of a separate small world with
+real requests, spends at most $3 (`--max-cost`), and prints per CEO the source, tokens, cost and time, then the totals, the model that
+answered and what a day would cost on each model. It never prints the key and does not touch the live world. `--days 1` is cheaper but shows no
+memory. It says PASSED only when all twelve CEOs made a decision with a real request and the books reconcile.
 
 ### When a model fails
 
-A failed, refused or invalid answer is retried up to `CHAOS_AI_MAX_ATTEMPTS` times with the reason. Errors that a retry cannot fix
-are not retried. After that the offline strategist decides, and the decision is marked `used_fallback`. If even that fails the
+While the API is busy, rate limited or unreachable, a request is repeated for up to `CHAOS_AI_RETRY_SECONDS` (180). A refused or invalid answer is retried up to `CHAOS_AI_MAX_ATTEMPTS` times with the reason. Errors that a retry cannot fix
+are not retried. After that the offline strategist decides, or nobody when `CHAOS_AI_FALLBACK=hold`, and the decision is marked `fallback`. If even that fails the
 company holds course for a day. Every call is recorded in `ai_calls` with tokens, cost, duration and error, never
 with the key or the prompt.
 
@@ -76,13 +102,15 @@ with the key or the prompt.
 |---|---|---|
 | `CHAOS_AI_DAILY_TOKEN_BUDGET` | 400,000 | per virtual day |
 | `CHAOS_AI_TOTAL_COST_BUDGET_USD` | 25 | for the lifetime of the world |
+| `CHAOS_CEO_THINK_EVERY_DAYS` | 1 | virtual days between real decisions |
 | `CHAOS_AI_CONCURRENCY` | 6 | CEOs asked at the same time |
 | `CHAOS_CEO_MODEL`, `CHAOS_CEO_EFFORT` | `claude-opus-5-6`, `medium` | |
 
-Before each call its worst case is reserved, including calls still running. When only running calls
+Before each call its worst case is entered in `ai_calls` and replaced by the real usage afterwards, so a request also counts when the worker dies halfway. When only running calls
 stand in the way, the call waits for them; when it cannot fit, the offline strategist takes over. A call that times out counts at its
-worst case, because it may still be billed. Costs are computed from the list prices in `budget.py`, so update that table when prices change. Virtual days
-can pass quickly: speed decides how fast real money is spent.
+worst case, because it may still be billed; `ai_calls.usage_estimated` marks that, since it is an assumption and no measurement. Costs are computed from the list prices in `budget.py`, so update that table when prices change. Virtual days
+pass quickly: at normal speed there are 60 in a real day. A rough estimate, before any real measurement, is $1 to $1.30 per virtual day with
+Claude Opus 5.6, so $60 to $80 per real day; about half of that with Claude Sonnet 5.6, and about $2 per real day with Claude Haiku 5.5.
 
 ## Memory and learning
 

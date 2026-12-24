@@ -31,6 +31,24 @@ export function Status({ value, label }: { value: string; label?: string }) {
   );
 }
 
+const SOURCES: Record<Schema<"DecisionOut">["source"], { label: string; tone: string }> = {
+  ai: { label: "Real AI", tone: "bg-up" },
+  mock: { label: "Mock", tone: "bg-line-strong" },
+  cached: { label: "Cached", tone: "bg-line-strong" },
+  fallback: { label: "Fallback", tone: "bg-warn" },
+};
+
+/** Who took a decision: a real model, or something that stands in for it. */
+export function Source({ value }: { value: Schema<"DecisionOut">["source"] }) {
+  const { label, tone } = SOURCES[value];
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      <span aria-hidden className={`size-2 ${tone}`} />
+      {label}
+    </span>
+  );
+}
+
 const LINK = "underline decoration-line-strong underline-offset-3 hover:decoration-amber";
 
 export function TextLink({ to, children }: { to: string; children: React.ReactNode }) {

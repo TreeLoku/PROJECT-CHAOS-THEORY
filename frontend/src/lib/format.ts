@@ -52,6 +52,20 @@ export function decimal(value: number | null | undefined, digits = 1): string {
   return known(value) ? minus(Number(value).toFixed(digits)) : NONE;
 }
 
+/** Processing time. */
+export function duration(ms: number | null | undefined): string {
+  if (!known(ms)) return NONE;
+  if (ms < 1) return "under 1 ms";
+  return ms < 1000 ? `${count(Math.round(ms))} ms` : `${decimal(ms / 1000, 1)} s`;
+}
+
+/** What the AI provider charges, in real US dollars. Small amounts keep the digits that make them visible. */
+export function usd(value: Money): string {
+  const n = Number(value);
+  if (n > 0 && n < 0.0001) return "under $0.0001";
+  return `$${n.toFixed(n > 0 && n < 1 ? 4 : 2)}`;
+}
+
 export function hour(h: number): string {
   return `${String(h).padStart(2, "0")}:00`;
 }
