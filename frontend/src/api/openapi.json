@@ -32,6 +32,17 @@
      "type": {
       "title": "Type",
       "type": "string"
+     },
+     "visit": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ActionVisit"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Null for an action that needs no visit"
      }
     },
     "required": [
@@ -40,9 +51,42 @@
      "parameters",
      "names",
      "status",
-     "detail"
+     "detail",
+     "visit"
     ],
     "title": "ActionOut",
+    "type": "object"
+   },
+   "ActionVisit": {
+    "description": "When the CEO goes there. A talk stays pending, and is decided by the engine when the visit ends.",
+    "properties": {
+     "end_tick": {
+      "description": "On the scale of current_tick: virtual hours since the start",
+      "title": "End Tick",
+      "type": "integer"
+     },
+     "start_tick": {
+      "description": "On the scale of current_tick: virtual hours since the start",
+      "title": "Start Tick",
+      "type": "integer"
+     },
+     "status": {
+      "enum": [
+       "planned",
+       "under_way",
+       "completed",
+       "cancelled"
+      ],
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "start_tick",
+     "end_tick",
+     "status"
+    ],
+    "title": "ActionVisit",
     "type": "object"
    },
    "AgentActivityOut": {
@@ -892,7 +936,7 @@
       "type": "string"
      },
      "visits": {
-      "description": "Today's visits and later ones. Empty as long as the simulation records none",
+      "description": "Today's, by hour. Planned at 06:00",
       "items": {
        "$ref": "#/components/schemas/Visit"
       },
@@ -1402,7 +1446,7 @@
         "type": "null"
        }
       ],
-      "description": "Who left this building last. Null until the simulation records it"
+      "description": "Who left this building last"
      },
      "leased_day": {
       "anyOf": [
@@ -4706,6 +4750,7 @@
         "type": "null"
        }
       ],
+      "description": "The host of a meeting, who is there too. Their own list does not repeat it",
       "title": "Other Ceo Id"
      },
      "outcome": {

@@ -26,6 +26,7 @@ from ...models import (
     Resource,
     Supplier,
     Transaction,
+    Visit,
     World,
 )
 from ...money import ZERO
@@ -45,8 +46,10 @@ from ..schemas import (
     MarketRef,
     MoodEvent,
     PurchaseItem,
+    Ref,
     Resident,
 )
+from ..schemas import Visit as VisitOut
 from .marketplace import list_products
 from .world import get_regions
 
@@ -120,6 +123,7 @@ def get_city(session: Db, world: LiveWorld) -> CityOut:
     for building in _workplaces(premises, employees).values():
         staff[building.id] += 1
     regions = get_regions(session, world)
+    names = {c.id: Ref.model_validate(c) for c in companies}
     jobless = sum(e.status == "unemployed" for e in employees)
     return CityOut(
         tick=world.current_tick, day=world.day, hour=world.hour, population=sum(r.population for r in regions),
@@ -129,7 +133,7 @@ def get_city(session: Db, world: LiveWorld) -> CityOut:
             CityProperty(
                 id=p.id, region_id=p.region_id, kind=p.kind, name=p.name, capacity=p.capacity, daily_rent=p.daily_rent,  # type: ignore[arg-type]
                 company_id=p.tenant_company_id, leased_day=p.leased_day,
-                last_company=None, vacated_day=None, staff=staff[p.id],
+                last_company=names.get(p.last_company_id or 0), vacated_day=p.vacated_day, staff=staff[p.id],
             )
             for p in properties
         ],
@@ -217,6 +221,15 @@ def _ceos(session: Session, world: World, companies: Sequence[Company]) -> list[
         moods[e.company_id] = e
         if e.kind in SHARED_JOY:
             moods[e.other_company_id] = e
+    visits = defaultdict(list)
+    ceo_of = {c.id: c.ceo_id for c in companies}
+    for v in session.scalars(select(Visit).where(Visit.world_id == world.id, Visit.day >= world.day).order_by(Visit.start_tick, Visit.id)):
+        visits[v.ceo_id].append(
+            VisitOut(
+                id=v.id, kind=v.kind, place=_destination(v), start_tick=v.start_tick, end_tick=v.end_tick, purpose=v.purpose,
+                status=v.status, outcome=v.outcome, other_ceo_id=ceo_of.get(v.other_company_id or 0),  # type: ignore[arg-type]
+            )
+        )
     result = []
     for ceo, status in session.execute(
         select(Ceo, Agent.status).join(Agent, Agent.ceo_id == Ceo.id).where(Ceo.world_id == world.id).order_by(Ceo.id)
@@ -229,10 +242,18 @@ def _ceos(session: Session, world: World, companies: Sequence[Company]) -> list[
                 id=ceo.id, name=ceo.name, company_id=company.id, status=status, home_region_id=company.home_region_id,
                 objective=goal or company.strategy or None, latest_decision=decisions.get(company.id),
                 mood=("good" if event.kind in GOOD else "bad") if event else None,
-                mood_event=MoodEvent.model_validate(event) if event else None, visits=[],
+                mood_event=MoodEvent.model_validate(event) if event else None, visits=visits[ceo.id],
             )
         )
     return result
+
+
+def _destination(visit: Visit) -> str:
+    if visit.property_id:
+        return f"property:{visit.property_id}"
+    if visit.supplier_id:
+        return f"supplier:{visit.supplier_id}"
+    return visit.institution or f"arcade:{visit.region_id}"
 
 
 def _purchases(
