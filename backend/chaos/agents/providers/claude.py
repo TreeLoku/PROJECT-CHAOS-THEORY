@@ -32,6 +32,20 @@ _NEVER_CONNECTED = (httpx2.ConnectError, httpx2.ConnectTimeout)
 _KEY = re.compile(r"sk-ant-[\w-]+")
 
 
+def connect(key: str, base_url: str, timeout: float) -> anthropic.Anthropic:
+    """A client that uses this key and address and nothing it finds in the environment. The SDK also reads headers from
+    there, which could swap the key for another program's."""
+
+    def only_our_key(request: httpx2.Request) -> None:
+        request.headers.pop("x-api-key", None)
+        request.headers["authorization"] = f"Bearer {key}"
+
+    return anthropic.Anthropic(
+        api_key=key, base_url=base_url, timeout=timeout, max_retries=0,  # `_patiently` retries
+        http_client=anthropic.DefaultHttpxClient(event_hooks={"request": [only_our_key]}),
+    )
+
+
 class ClaudeJson:
     """Asks Claude for one JSON object. Shared by every agent category; safe to use from several threads."""
 
@@ -85,9 +99,8 @@ class ClaudeJson:
     ) -> Any:
         with self._lock:
             if self._client is None:
-                self._client = anthropic.Anthropic(
-                    api_key=self._key, base_url=self._base_url, timeout=self._timeout, max_retries=0  # `_patiently` does it
-                )
+                assert self._key is not None
+                self._client = connect(self._key, self._base_url, self._timeout)
         output_config: dict[str, Any] = {} if model in NO_EFFORT_MODELS else {"effort": effort}
         if constrained:
             output_config["format"] = {"type": "json_schema", "schema": schema}

@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 from sqlalchemy import select
 
+from chaos import cli
 from chaos.ai_check import ai_check
 from chaos.config import get_settings
 from chaos.db import transaction
@@ -78,7 +79,8 @@ def stored(model):
         return rows
 
 
-def test_twelve_ceos_with_real_requests(claude, capsys):
+def test_twelve_ceos_with_real_requests(claude, capsys, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_CUSTOM_HEADERS", "Authorization: Bearer sk-ant-someone-elses")
     assert ai_check(days=2, max_cost=10, model=None)
     out = capsys.readouterr().out
     assert "PASSED: 12 of 12" in out and "reconciled" in out and "168,000 in" in out and KEY not in out
@@ -114,3 +116,10 @@ def test_nothing_is_spent_without_a_working_key(claude, monkeypatch, capsys, key
     out = capsys.readouterr().out
     assert "NOT TESTED" in out and text in out and "wrong" not in out
     assert claude["requests"] == [] and stored(World) == []
+
+
+@pytest.mark.parametrize("cap", ["inf", "nan", "0", "-1", "lots"])
+def test_the_cap_must_be_a_real_amount(monkeypatch, cap):
+    monkeypatch.setattr("sys.argv", ["chaos", "ai-check", "--max-cost", cap])
+    with pytest.raises(SystemExit):
+        cli.main()
