@@ -1,0 +1,79 @@
+@import "tailwindcss";
+@import "@fontsource-variable/archivo/wdth.css";
+
+/* One surface, divided by hairlines. Amber means "now" or "selected" and nothing else. */
+@theme {
+  --font-sans: "Archivo Variable", system-ui, sans-serif;
+
+  --color-*: initial;
+  --color-ground: #0d1114;
+  --color-raised: #151b20;
+  --color-line: #232b32;
+  --color-line-strong: #3a454e;
+  --color-ink: #e9e4d8;
+  --color-muted: #98a3ac;
+  --color-amber: #f0b23e;
+  --color-up: #53c556;
+  --color-down: #f07a72;
+  --color-warn: #fbb315;
+
+  /* Chart series, validated for colour-blind separation on --color-ground. Fixed order. */
+  --color-s1: #338ced;
+  --color-s2: #e76624;
+  --color-s3: #00a888;
+  --color-s4: #d28e05;
+  --color-rest: #56626c;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.875rem;
+  --text-lg: 1.0625rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.875rem;
+  --text-3xl: 3rem;
+}
+
+@layer base {
+  html {
+    background: var(--color-ground);
+    color: var(--color-ink);
+    font-size: 16px;
+    color-scheme: dark;
+  }
+  body {
+    font-size: var(--text-base);
+    line-height: 1.45;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-amber);
+    outline-offset: 1px;
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+  th {
+    font-weight: 500;
+  }
+  ::selection {
+    background: var(--color-amber);
+    color: var(--color-ground);
+  }
+}
+
+/* Archivo's width axis separates roles: narrow for labels in dense tables, wide for the few large figures. */
+@utility narrow {
+  font-stretch: 82%;
+}
+@utility wide {
+  font-stretch: 112%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

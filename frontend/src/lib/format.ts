@@ -1,0 +1,66 @@
+/** Money arrives as a decimal string. It becomes a number only here, for display. */
+export type Money = string | number;
+
+const plain = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 });
+const cents = new Intl.NumberFormat("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const compact = new Intl.NumberFormat("en-GB", { notation: "compact", maximumFractionDigits: 1 });
+const MINUS = "\u2212";
+export const NONE = "\u2013";
+
+const minus = (text: string) => text.replace("-", MINUS);
+const known = (value: unknown): value is Money => value !== null && value !== undefined && Number.isFinite(Number(value));
+
+/** Whole NCR, or compact from a million up. */
+export function ncr(value: Money | null | undefined): string {
+  if (!known(value)) return NONE;
+  const n = Number(value);
+  // `+ 0` turns -0 into 0, so a rounded loss of a few cents does not read as "-0".
+  return minus(Math.abs(n) >= 1e6 ? compact.format(n).toUpperCase() : plain.format(Math.round(n) + 0));
+}
+
+/** Prices and wages, to the cent. */
+export function price(value: Money | null | undefined): string {
+  return known(value) ? minus(cents.format(Number(value))) : NONE;
+}
+
+export function count(value: number | null | undefined): string {
+  return known(value) ? minus(plain.format(value)) : NONE;
+}
+
+/** Chart axes. */
+export function axis(value: number): string {
+  if (Math.abs(value) >= 10_000) return minus(compact.format(value).toUpperCase());
+  return minus(new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 }).format(value));
+}
+
+/** A ratio as a percentage: 0.123 is 12.3%. */
+export function percent(value: number | null | undefined, digits = 1): string {
+  return known(value) ? minus(`${(Number(value) * 100).toFixed(digits)}%`) : NONE;
+}
+
+/** Same, with an explicit sign for changes. */
+export function change(value: number | null | undefined, digits = 1): string {
+  if (!known(value)) return NONE;
+  const text = percent(value, digits);
+  return Number(value) > 0 ? `+${text}` : text;
+}
+
+export function decimal(value: number | null | undefined, digits = 1): string {
+  return known(value) ? minus(Number(value).toFixed(digits)) : NONE;
+}
+
+export function hour(h: number): string {
+  return `${String(h).padStart(2, "0")}:00`;
+}
+
+/** Identifiers from the engine ("co_marketing") as words ("Co marketing"). */
+export function words(identifier: string): string {
+  const text = identifier.replaceAll("_", " ").trim();
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** Relative change, or null when there is no base to compare with. */
+export function relative(now: Money | null | undefined, before: Money | null | undefined): number | null {
+  if (!known(now) || !known(before) || Number(before) === 0) return null;
+  return (Number(now) - Number(before)) / Math.abs(Number(before));
+}
