@@ -706,6 +706,29 @@ export interface components {
             status: string;
             /** Type */
             type: string;
+            /** @description Null for an action that needs no visit */
+            visit: components["schemas"]["ActionVisit"] | null;
+        };
+        /**
+         * ActionVisit
+         * @description When the CEO goes there. A talk stays pending, and is decided by the engine when the visit ends.
+         */
+        ActionVisit: {
+            /**
+             * End Tick
+             * @description On the scale of current_tick: virtual hours since the start
+             */
+            end_tick: number;
+            /**
+             * Start Tick
+             * @description On the scale of current_tick: virtual hours since the start
+             */
+            start_tick: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "planned" | "under_way" | "completed" | "cancelled";
         };
         /** AgentActivityOut */
         AgentActivityOut: {
@@ -1041,7 +1064,7 @@ export interface components {
             status: string;
             /**
              * Visits
-             * @description Today's visits and later ones. Empty as long as the simulation records none
+             * @description Today's, by hour. Planned at 06:00
              */
             visits: components["schemas"]["Visit"][];
         };
@@ -1224,7 +1247,7 @@ export interface components {
              * @enum {string}
              */
             kind: "studio" | "workshop" | "factory" | "outlet";
-            /** @description Who left this building last. Null until the simulation records it */
+            /** @description Who left this building last */
             last_company: components["schemas"]["Ref"] | null;
             /** Leased Day */
             leased_day: number | null;
@@ -2390,7 +2413,10 @@ export interface components {
             id: number;
             /** Kind */
             kind: string;
-            /** Other Ceo Id */
+            /**
+             * Other Ceo Id
+             * @description The host of a meeting, who is there too. Their own list does not repeat it
+             */
             other_ceo_id: number | null;
             /**
              * Outcome

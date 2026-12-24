@@ -79,7 +79,7 @@ function Headline({ activity }: { activity: Activity }) {
         { label: "Actions executed", value: count(executed), detail: actions ? `${percent(executed / actions)} of ${count(actions)}` : "none yet" },
         { label: "Actions failed", value: count(failed), detail: "allowed, but did not succeed" },
         { label: "Actions rejected", value: count(rejected), detail: "invalid or not allowed" },
-        { label: "Actions pending", value: count(pending), detail: "waiting to be carried out" },
+        { label: "Actions pending", value: count(pending), detail: "waiting for a visit or their turn" },
       ]}
     />
   );

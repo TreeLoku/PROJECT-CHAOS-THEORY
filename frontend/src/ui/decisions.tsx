@@ -1,5 +1,5 @@
 import type { Schema } from "../api/client.ts";
-import { count, decimal, duration, usd, words } from "../lib/format.ts";
+import { count, decimal, duration, hour, usd, words } from "../lib/format.ts";
 import { CeoLink, CompanyLink, Source, Status } from "./bits.tsx";
 
 const list = (value: object | null) => (Array.isArray(value) ? value.map(String).join("; ") : JSON.stringify(value));
@@ -11,6 +11,13 @@ export function describe({ parameters, names }: Pick<Schema<"ActionOut">, "param
     .filter(([key, value]) => key !== "type" && value !== null && value !== "" && !(Array.isArray(value) && value.length === 0))
     .map(([key, value]) => `${words(key).toLowerCase()}: ${(typeof value === "object" ? list(value) : String(value)).replace(/\.$/, "")}`)
     .join(", ");
+}
+
+/** Why an action is still pending: talks take effect only when the visit ends. */
+export function waiting({ status, visit }: Pick<Schema<"ActionOut">, "status" | "visit">): string | null {
+  if (status !== "pending" || !visit) return null;
+  const end = hour(visit.end_tick % 24);
+  return visit.status === "under_way" ? `The visit is going on now. It is decided when it ends at ${end}.` : `The visit starts at ${hour(visit.start_tick % 24)}. It is decided when it ends at ${end}.`;
 }
 
 type DecisionOut = Schema<"DecisionOut">;
@@ -70,7 +77,7 @@ export function Decision({ decision, showCeo = false }: { decision: DecisionOut;
               <Status value={action.status} />
               <div className="min-w-0 wrap-break-word">
                 <span className="font-medium">{words(action.type)}</span> <span className="text-muted">{describe(action)}</span>
-                {action.detail && <p className="text-muted">{action.detail}</p>}
+                {(action.detail || waiting(action)) && <p className="text-muted">{action.detail || waiting(action)}</p>}
               </div>
             </li>
           ))}

@@ -23,11 +23,13 @@ from ...models import (
     Product,
     Property,
     Supplier,
+    Visit,
     World,
 )
 from ..deps import Before, Db, Limit, LiveWorld, PathId, company_refs, company_summaries, counts
 from ..schemas import (
     ActionOut,
+    ActionVisit,
     AgentActivityOut,
     AgentOut,
     AiMode,
@@ -175,11 +177,16 @@ def _decisions(session: Session, world: World, rows: Sequence[AgentDecision]) ->
     ).all()
     named = _names(session, world, stored)
     usage = _decision_usage(session, world, rows)
+    visits = {
+        v.decision_action_id: ActionVisit.model_validate(v)
+        for v in session.scalars(select(Visit).where(Visit.decision_action_id.in_([a.id for a in stored])))
+    }
     actions: dict[int, list[ActionOut]] = defaultdict(list)
     for a in stored:
         actions[a.decision_id].append(
             ActionOut(
                 position=a.position, type=a.type, parameters=a.parameters, status=a.status, detail=a.detail,
+                visit=visits.get(a.id),
                 names={key: named[key][value] for key, value in _references(a) if value in named[key]},
             )
         )

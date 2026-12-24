@@ -21,6 +21,7 @@ from chaos.models import (
     Region,
     Supplier,
     Transaction,
+    Visit,
     World,
 )
 from chaos.worker.runner import run_next_tick
@@ -84,6 +85,7 @@ def test_staff_work_in_the_buildings_their_company_leases(client: TestClient, wo
 def test_the_city_agrees_with_the_books_hour_by_hour(client: TestClient, world_id: int) -> None:
     """Runs three real days and compares what the city shows with the transactions."""
     sales = deliveries = 0
+    seen: Counter[str] = Counter()
     for _ in range(72):
         assert run_next_tick(world_id)
         city = client.get("/api/city").json()
@@ -113,7 +115,23 @@ def test_the_city_agrees_with_the_books_hour_by_hour(client: TestClient, world_i
             if p["company_id"]:
                 staff[p["company_id"]] += p["staff"]
         assert all(staff[c] == n for c, n in headcount.items())
+        institutions = {"bank", "city_hall", *(f"arcade:{r['id']}" for r in city["regions"]), *(f"supplier:{s['id']}" for s in city["suppliers"])}
+        with transaction() as session:
+            stored = {v.id: v for v in session.scalars(select(Visit).where(Visit.day == city["day"]))}
+        shown = {v["id"]: (ceo["id"], v) for ceo in city["ceos"] for v in ceo["visits"]}
+        assert shown.keys() == stored.keys() and bool(shown) == (city["hour"] >= 6)
+        for ceo_id, v in shown.values():
+            assert v["place"] in places or v["place"] in institutions
+            assert ceo_id == stored[v["id"]].ceo_id
+            assert (v["outcome"] is None) == (v["status"] in ("planned", "under_way"))  # never what is not known yet
+            assert (v["status"] == "planned") == (tick < v["start_tick"])
+            seen[v["status"]] += 1
+        for a in (a for d in client.get("/api/agents/activity").json()["recent_decisions"] for a in d["actions"]):
+            if a["status"] == "pending":
+                assert a["visit"] and a["visit"]["status"] in ("planned", "under_way") and tick < a["visit"]["end_tick"]
+                seen["pending talk"] += 1
     assert sales and deliveries
+    assert all(seen[k] for k in ("planned", "under_way", "completed", "pending talk"))
     assert all(c["latest_decision"]["source"] == "mock" and c["objective"] for c in city["ceos"])
 
 
@@ -152,3 +170,12 @@ def test_a_ceo_reacts_to_the_newest_event_at_the_company(client: TestClient, wor
     ceos = {x["company_id"]: x for x in client.get("/api/city").json()["ceos"]}
     assert [ceos[x]["mood"] for x in (a, b, c, d)] == ["good", "good", "bad", None]  # d's news is six hours old
     assert ceos[a]["mood_event"]["title"] == "partnership" and ceos[d]["mood_event"] is None
+
+
+def test_a_vacated_building_remembers_its_last_company(client: TestClient, world_id: int) -> None:
+    with transaction() as session:
+        company, building = session.scalars(select(Company)).first(), session.scalars(select(Property)).first()
+        assert company and building
+        building.last_company_id, building.vacated_day = company.id, 4
+    shown = next(p for p in client.get("/api/city").json()["properties"] if p["id"] == building.id)
+    assert (shown["last_company"], shown["vacated_day"], shown["company_id"]) == ({"id": company.id, "name": company.name}, 4, None)
