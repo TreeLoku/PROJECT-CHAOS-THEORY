@@ -897,7 +897,7 @@ export interface components {
             loans: components["schemas"]["LoanOut"][];
             /**
              * Market Share
-             * @description Share of company sales on the last closed day
+             * @description Share of all spending, incumbents included, in the markets it sold in on the last closed day
              */
             market_share: number | null;
             /** Materials */
@@ -1000,7 +1000,7 @@ export interface components {
             last_statement: components["schemas"]["FinanceDay"] | null;
             /**
              * Market Share
-             * @description Share of company sales on the last closed day
+             * @description Share of all spending, incumbents included, in the markets it sold in on the last closed day
              */
             market_share: number | null;
             /** Mission */
