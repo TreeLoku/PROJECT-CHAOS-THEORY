@@ -196,7 +196,7 @@ def record_snapshot(ctx: Context, finances: dict[int, CompanyFinance]) -> Econom
         government_cash=ctx.ledger.cash(ctx.government), household_cash=households or ZERO,
         outstanding_loans=ctx.ledger.balance(ctx.bank, "loans_receivable"), money_supply=ctx.ledger.money_supply(),
         average_wage=money(wage or 0), price_index=round(index, 3),
-        inflation=round(index / week_ago.price_index - 1, 5) if week_ago else 0.0,
+        inflation=round(index / week_ago.price_index - 1, 5) if week_ago and week_ago.price_index else 0.0,
         growth=round(float(gdp / week_ago.gdp) - 1, 5) if week_ago and week_ago.gdp else 0.0,
         unemployment=round(1 - employed / total, 5), confidence=w.confidence, active_companies=len(live), transactions=count,
         resource_prices={r.key: str(r.price) for r in ctx.resources.values()}, state_hash=state_hash(ctx),
