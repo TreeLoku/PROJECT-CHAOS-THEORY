@@ -1,7 +1,20 @@
 import { outside } from "../city/ground.ts";
-import type { Plan } from "../layout/plan.ts";
+import { FLOOR, type Plan } from "../layout/plan.ts";
 
 const ROOM = 0.45;
+
+/** The roof under a point: how high a flying camera has to stay there. Zero over open ground. */
+export function roofAt(plan: Plan, x: number, z: number): number {
+  for (const lot of plan.lots) {
+    if (lot.kind === "garden") continue;
+    const [dx, dz] = [x - lot.front[0], z - lot.front[1]];
+    if (Math.abs(dx) + Math.abs(dz) > 70) continue;
+    const [sin, cos] = [Math.sin(lot.heading), Math.cos(lot.heading)];
+    const out = dx * sin + dz * cos;
+    if (Math.abs(dx * cos - dz * sin) < lot.width / 2 + 2 && out < 2 && out > -lot.depth - 2) return lot.floors * FLOOR + 5;
+  }
+  return 0;
+}
 
 /** Whether a walking visitor would stand inside a building, in the canal or outside the city. */
 export function blocked(plan: Plan, x: number, z: number): boolean {

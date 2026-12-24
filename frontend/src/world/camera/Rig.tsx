@@ -7,8 +7,9 @@ import { useEffect, useMemo } from "react";
 import { MathUtils, Vector3 } from "three";
 import type { City } from "../layout/map.ts";
 import type { Focus } from "../city/Sky.tsx";
+import { poseOf } from "../poses.ts";
 import { getFlight, getView } from "../store.ts";
-import { blocked } from "./walls.ts";
+import { blocked, roofAt } from "./walls.ts";
 
 const EYE = 1.68;
 const { clamp, damp } = MathUtils;
@@ -26,7 +27,7 @@ export function Rig({ city, focus }: { city: City; focus: Focus }) {
       to: { x: start[0], z: start[1] - 30, distance: 300, turn: -0.5, tilt: 0.72 },
       now: { x: start[0], z: start[1] - 60, distance: 520, turn: -0.9, tilt: 0.9 },
       walk: { x: start[0], z: start[1] + 12, turn: Math.PI, pitch: 0, vx: 0, vz: 0 },
-      mode: "city" as string, flight: 0, keys: new Set<string>(), blend: 1, from: new Vector3(), look: new Vector3(), lookFrom: new Vector3(),
+      mode: "city" as string, flight: 0, roof: 0, keys: new Set<string>(), blend: 1, from: new Vector3(), look: new Vector3(), lookFrom: new Vector3(),
     };
     // While developing, /world?cam=x,z,distance,turn,tilt opens on a fixed view.
     const view = import.meta.env.DEV ? new URLSearchParams(location.search).get("cam")?.split(",").map(Number) : undefined;
@@ -145,7 +146,13 @@ export function Rig({ city, focus }: { city: City; focus: Focus }) {
         Object.assign(s.walk, { x: place.x, z: place.z, turn: place.turn, pitch: 0 });
       } else Object.assign(s.to, { x: flight.to[0], z: flight.to[1], distance: flight.distance, tilt: clamp(s.to.tilt, 0.5, 0.95) });
     }
-    if (mode === "follow") return;
+    if (mode === "follow") {
+      // `people/` moves the camera; shadows and the arrow on the map go along.
+      const pose = poseOf(`ceo:${getView().follow?.id ?? 0}`);
+      camera.getWorldDirection(s.look);
+      if (pose) Object.assign(focus, { x: pose.x, z: pose.z, distance: 60, heading: Math.atan2(s.look.x, s.look.z) });
+      return;
+    }
 
     const held = (...codes: string[]) => (codes.some((c) => s.keys.has(c)) ? 1 : 0);
     const ahead = held("KeyW", "ArrowUp") - held("KeyS", "ArrowDown");
@@ -181,7 +188,10 @@ export function Rig({ city, focus }: { city: City; focus: Focus }) {
       for (const k of ["x", "z", "turn", "tilt"] as const) c[k] = damp(c[k], s.to[k], 5, dt);
       c.distance = Math.exp(damp(Math.log(c.distance), Math.log(s.to.distance), 5, dt));
       const flat = Math.cos(c.tilt) * c.distance;
-      camera.position.set(c.x + Math.sin(c.turn) * flat, Math.max(1.5, Math.sin(c.tilt) * c.distance), c.z + Math.cos(c.turn) * flat);
+      const [x, z] = [c.x + Math.sin(c.turn) * flat, c.z + Math.cos(c.turn) * flat];
+      // Over the roofs, not through them.
+      s.roof = damp(s.roof, roofAt(plan, x, z), 6, dt);
+      camera.position.set(x, Math.max(1.5, s.roof, Math.sin(c.tilt) * c.distance), z);
       s.look.set(c.x, 1.5, c.z);
       Object.assign(focus, { x: c.x, z: c.z, distance: c.distance, heading: c.turn + Math.PI });
     }
