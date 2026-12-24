@@ -158,6 +158,7 @@ def test_a_volume_promise_has_consequences(ctx):
     company, supplier = firms(ctx)[0], ctx.suppliers[0]
     play(ctx, company, {"type": "negotiate_supplier", "supplier_id": supplier.id, "discount_pct": 5, "daily_volume": 100_000, "term_days": 60})
     settle(ctx)
+    ctx.world.current_tick = ctx.tick  # hour 6 has been played by hand
     ctx.session.commit()
     for tick in range(ctx.world.current_tick + 1, 24 * 14):
         assert runner.run_next_tick(ctx.world.id), tick

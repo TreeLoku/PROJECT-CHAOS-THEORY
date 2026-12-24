@@ -6,6 +6,7 @@ allowed to create databases. Only databases this run creates, named `novara_test
 
 import os
 import sys
+import time
 from collections.abc import Iterator
 from itertools import count
 from pathlib import Path
@@ -14,6 +15,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, make_url, text
+from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session
 
 from chaos import config, db
@@ -36,7 +38,14 @@ def _admin(*statements: str) -> None:
     try:
         with engine.connect() as connection:
             for statement in statements:
-                connection.execute(text(statement))
+                for attempt in range(20):
+                    try:
+                        connection.execute(text(statement))
+                        break
+                    except ProgrammingError as error:  # autovacuum belongs to the superuser; wait until it has moved on
+                        if "permission denied to terminate" not in str(error) or attempt == 19:
+                            raise
+                        time.sleep(0.25)
     finally:
         engine.dispose()
 
