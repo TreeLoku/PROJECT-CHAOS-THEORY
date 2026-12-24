@@ -49,6 +49,19 @@ Each profile has an archetype and six traits, stored in `ceos`. They act in two 
   reserve, marketing, research, number of products, patience, debt, deals. Profiles with an unknown archetype get a style
   derived from their traits.
 
+## Visits
+
+`visit_business` sends a CEO to another company; the engine writes what came of it.
+
+- **observe** shows quality, stock and sales of the day, which are public nowhere else. The offline strategist goes when a rival is
+  cheaper or every so many days (`Style.scout`: Victor most, Isabella least). In the next 6 days it uses what it saw: it does not
+  follow the price of an empty shelf, stays just above a rival whose goods are clearly worse, and spends more on research when they are better.
+- **network** builds a little trust. CEOs who like partnerships (`Style.partner`) go two days before they may propose one, and
+  prefer whom they just met. With no room for another partner they keep up with the ones they have.
+- Both sides remember a talk. Only the visitor remembers a look in the shop.
+
+A company fighting for survival makes no visits.
+
 ## Providers
 
 `CHAOS_AI_PROVIDER` chooses who thinks.

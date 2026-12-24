@@ -228,3 +228,28 @@ def test_recent_decisions_are_own_past_and_ordered(lab):
     assert [d.day for d in past] == [5, 6, 8]
     action = past[0].actions[0]
     assert (action.type, action.status, action.detail) == ("take_loan", "rejected", "no credit") and "type" not in action.parameters
+
+
+def test_visits_are_remembered_by_those_who_were_there(lab):
+    a, b = lab.companies[:2]
+    a.name, b.name = "Alpha", "Beta"
+    lab.product(b)
+    lab.decide(0, 3, ("visit_business", {"company_id": b.id, "purpose": "observe"}, "executed", "Beta sells standard food: €12.00, quality 50"),
+               ("visit_business", {"company_id": b.id, "purpose": "network"}, "executed", "a good talk with Beta"),
+               ("visit_business", {"company_id": b.id, "purpose": "network"}, "failed", "Beta was closed"))
+    lab.close(3)
+    looked, = lab.memories(0, "competitor")
+    assert looked.content == 'I went to look at "Beta" myself. It sells standard food: €12.00, quality 50'
+    assert f"company:{b.id}" in looked.tags and "market:food" in looked.tags
+    assert 'visit "Beta" to observe' in lab.memories(0, "decision")[0].content
+    assert [m.content for m in lab.memories(0, "relationship")] == ['I went to see "Beta", only to get to know each other']
+    assert [m.content for m in lab.memories(1, "relationship")] == ['The CEO of "Alpha" came to see me, only to get to know each other']
+    assert not lab.memories(1, "competitor") and not lab.memories(2)
+
+
+def test_a_visit_gets_no_credit_for_profit(lab):
+    for day in range(1, 26):
+        lab.finance(lab.companies[0], day, 20 * day)
+        lab.decide(0, day, ("visit_business", {"company_id": lab.companies[1].id, "purpose": "observe"}))
+        lab.close(day)
+    assert not lab.memories(0, "lesson", "success", "failure")

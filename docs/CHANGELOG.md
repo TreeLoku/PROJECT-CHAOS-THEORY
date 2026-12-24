@@ -4,7 +4,7 @@
 
 **Added**
 * CEOs have a day: every decision that needs a talk or a trip becomes a visit with a place, a time and a recorded outcome.
-* A new decision, `visit_business`: look around at a rival, or get to know its CEO.
+* A new decision, `visit_business`: look around at a rival, or get to know its CEO. Each CEO does so in their own way, remembers it and uses what they saw.
 * A 3D city on `/world`: the simulation's own buildings, companies, deliveries and clock, to fly over and walk through.
 
 **Changed**

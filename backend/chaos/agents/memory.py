@@ -61,6 +61,7 @@ ACTION_EFFECTS = {
     "propose_partnership": ("deal_appetite", 1), "propose_investment": ("deal_appetite", 1),
     "propose_acquisition": ("deal_appetite", 1),
 }
+WITHOUT_RESULT = ("visit_business",)  # by itself this moves no money, so profit says nothing about it
 BAD_WORDS = ("bankrupt", "default", "arrears", "insolv", "distress", "missed", "loss", "seiz", "rejected", "failed")
 GOOD_WORDS = ("milestone", "profit", "record", "launch", "expan", "acqui", "open", "founded", "established", "repaid", "leader")
 
@@ -222,6 +223,8 @@ class _Recorder:
         label = _own(action.type, 30).replace("_", " ")
         product_id = p.get("product_id")
         product = self.ctx.products.get(product_id) if isinstance(product_id, int) else None
+        if action.type == "visit_business" and p.get("company_id") in self.ctx.companies:
+            label, product = f"visit {_quote(self.ctx.companies[p['company_id']].name)} to {_own(p.get('purpose', ''), 10)}", None
         subject = product.name if product else p.get("name") or p.get("region") or p.get("kind") or p.get("role") or p.get("resource")
         parts = [label]
         if subject:
@@ -281,6 +284,23 @@ class _Recorder:
             self.add(agent, "short", "problem", f"Obligations unpaid for {company.days_in_arrears} days{cash}", 0.9, ["finance"])
         elif f and f.net_profit < 0 and f.cash < 3 * -f.net_profit:
             self.add(agent, "short", "problem", f"Lost {euros(-f.net_profit)} today with only {euros(f.cash)} in the bank", 0.8, ["finance"])
+
+    def visits(self, company: Company, agent: Agent) -> None:
+        """What I saw at a rival's, whom I went to see, and who came to see me."""
+        for owner_id, decisions in sorted(self.decisions.items()):
+            for a in (a for d in decisions if d.day == self.day for a in self.actions[d.id]):
+                host = self.ctx.companies.get(a.parameters.get("company_id") or 0)
+                if a.type != "visit_business" or a.status != "executed" or host is None or company.id not in (owner_id, host.id):
+                    continue
+                other = host if owner_id == company.id else self.ctx.companies[owner_id]
+                tags = ["action:visit_business", f"company:{other.id}"]
+                if a.parameters.get("purpose") == "network":
+                    text = f"I went to see {_quote(other.name)}" if other is host else f"The CEO of {_quote(other.name)} came to see me"
+                    self.add(agent, "short", "relationship", f"{text}, only to get to know each other", 0.5, tags)
+                elif other is host:  # nobody notices one more customer in the shop
+                    tags += [f"market:{m}" for m in self.sells_in[host.id]]
+                    saw = _own(a.detail, 400).removeprefix(_own(host.name, 400)).strip()
+                    self.add(agent, "short", "competitor", f"I went to look at {_quote(host.name)} myself. It {saw}", 0.65, tags, decision_id=a.decision_id)
 
     def deals(self, company: Company, agent: Agent) -> None:
         for p in self.proposals:
@@ -386,7 +406,7 @@ class _Recorder:
 
     def _highlight(self, agent: Agent, d: AgentDecision) -> None:
         score = d.outcome_score or 0.0
-        done = [a for a in self.actions[d.id] if a.status == "executed"]
+        done = [a for a in self.actions[d.id] if a.status == "executed" and a.type not in WITHOUT_RESULT]
         kind = "success" if score > 0 else "failure"
         if abs(score) < 0.6 or not done:
             return
@@ -405,6 +425,7 @@ class _Recorder:
             .where(
                 AgentDecision.world_id == self.ctx.world.id, AgentDecision.day > self.day - LESSON_WINDOW,
                 AgentDecision.outcome_score.is_not(None), DecisionAction.status == "executed",
+                DecisionAction.type.not_in(WITHOUT_RESULT),
             )
             .distinct()
             .order_by(AgentDecision.id, DecisionAction.type)
@@ -507,6 +528,7 @@ class _Recorder:
                 self.retire(company, agent)
                 continue
             self.today(company, agent)
+            self.visits(company, agent)
             self.deals(company, agent)
             self.news(company, agent)
             self.judge(company, agent)
