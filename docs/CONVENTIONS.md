@@ -16,3 +16,8 @@
 * One branch per subject, one owner per folder. Merge into `main` through a pull request with every check passing.
 * A bug fix starts with a test that fails.
 * Nothing is called finished in `DEVELOPMENT_STATUS.md` unless it works and is tested.
+
+**Real companies**
+* Real names come only from `chaos/world/catalog.py`. Never add a company that a contributor works for or is connected with.
+* Novara runs on its own computer: Docker publishes ports on `127.0.0.1` only, and nothing calls an outside service unless a
+  Claude API key is set.
