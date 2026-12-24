@@ -110,10 +110,14 @@ def test_killing_the_worker_at_any_moment_loses_nothing(world_id, seed):
         finally:
             process.send_signal(signal.SIGKILL)
             process.wait()
-    with get_engine().connect() as connection:  # the server may need a moment to notice the dead clients
-        connection.execute(
-            text("select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid()")
-        )
+    # A commit the server already received still completes after its client died, so wait until those sessions are gone.
+    others = "from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() and backend_type = 'client backend'"
+    with get_engine().connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
+        connection.execute(text(f"select pg_terminate_backend(pid) {others}"))
+        deadline = time.monotonic() + 30
+        while connection.scalar(text(f"select count(*) {others}")):
+            assert time.monotonic() < deadline, "sessions of killed workers are still open"
+            time.sleep(0.05)
     reached = current_tick(world_id)
     assert reached >= 5
     run_ticks(world_id, 3)

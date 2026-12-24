@@ -11,15 +11,15 @@ from chaos.config import Settings
 from chaos.models import AiCall, Event, NewsArticle, NewsArticleEvent, World
 
 SOURCE = (
-    "Emberline cuts prices by 12%. Emberline, run by Oliver, lowers its lamp from 1,150.00 NCR to 1,012 NCR in Port Solara."
+    "Emberline cuts prices by 12%. Emberline, run by Oliver, lowers its lamp from €1,150.00 to €1,012 in Port Solara."
 )
 
 
 @pytest.mark.parametrize(
     "text",
     [
-        "Port Solara shoppers see Emberline's lamp at 1,012 NCR, down 12%.",
-        "After the cut, Oliver asks 1012 NCR instead of 1150 NCR.",
+        "Port Solara shoppers see Emberline's lamp at €1,012, down 12%.",
+        "After the cut, Oliver asks €1012 instead of €1150.",
         "Prices fall in Port Solara.",
     ],
 )
@@ -46,19 +46,27 @@ def test_inventions_are_caught(text, kind):
 
 
 def test_facts_cannot_move_between_statements():
-    source = news.Source(1, "Acme cuts prices", "Acme cuts Daily Loaf to 10.00 NCR. Borealis launches Harbor Loaf at 12.00 NCR.", (
-        {"title": "Acme cuts prices", "description": "Acme cuts Daily Loaf to 10.00 NCR."},
-        {"title": "Borealis launches Harbor Loaf", "description": "Borealis launches Harbor Loaf at 12.00 NCR."},
+    source = news.Source(1, "Acme cuts prices", "Acme cuts Daily Loaf to €10.00. Borealis launches Harbor Loaf at €12.00.", (
+        {"title": "Acme cuts prices", "description": "Acme cuts Daily Loaf to €10.00."},
+        {"title": "Borealis launches Harbor Loaf", "description": "Borealis launches Harbor Loaf at €12.00."},
     ))
-    assert news.invention("Acme lowers Daily Loaf to 10 NCR, and Borealis introduces Harbor Loaf.", source.statements)
-    assert news.invention("Acme lowers Daily Loaf to 10 NCR. Borealis introduces Harbor Loaf at 12 NCR.", source.statements) is None
-    for false in ("Borealis cuts Harbor Loaf to 10.00 NCR.", "Acme raises Daily Loaf to 10.00 NCR.", "Borealis is running out of cash."):
+    assert news.invention("Acme lowers Daily Loaf to €10, and Borealis introduces Harbor Loaf.", source.statements)
+    assert news.invention("Acme lowers Daily Loaf to €10. Borealis introduces Harbor Loaf at €12.", source.statements) is None
+    for false in ("Borealis cuts Harbor Loaf to €10.00.", "Acme raises Daily Loaf to €10.00.", "Borealis is running out of cash."):
         assert news.invention(false, source.statements)
+
+
+def test_the_sign_and_the_unit_of_an_amount_are_facts():
+    source = "The best result was -€824 at Fairprice Hall, with €1,346.50 in sales from 12 orders."
+    for true in ("Fairprice Hall was best with −€824.", "Sales at Fairprice Hall: €1346.50 from 12 orders."):
+        assert news.invention(true, source) is None
+    for false in ("Fairprice Hall was best with €824.", "Fairprice Hall sales: -€1,346.50.", "Fairprice Hall sales: €12.", "Fairprice Hall sales: €1,346."):
+        assert news.invention(false, source).startswith("number")
 
 
 def test_accept_ignores_malformed_items_and_bounds_length():
     source = {1: news.Source(1, "Emberline cuts prices", SOURCE, ())}
-    good = {"id": 1, "headline": "Prices fall at Emberline", "body": "Oliver lowers the lamp to 1,012 NCR."}
+    good = {"id": 1, "headline": "Prices fall at Emberline", "body": "Oliver lowers the lamp to €1,012."}
     assert news.accept(source, {"articles": [good]}) == {1: (good["headline"], good["body"])}
     for bad in (None, {}, {"articles": 3}, {"articles": [3, {"id": True}, {"id": 1}, {**good, "id": 9},
                 {**good, "headline": None}, {**good, "body": "lamp " * 300}]}):
@@ -119,8 +127,8 @@ def reply(data, error=None):
 def test_polish_keeps_only_the_faithful_rewrite(session, world):
     first, second = session.scalars(select(NewsArticle).where(NewsArticle.world_id == world.id).order_by(NewsArticle.id))
     claude = FakeClaude(reply({"articles": [
-        {"id": first.id, "headline": "Emberline makes its lamp cheaper", "body": "Oliver now asks 1,012 NCR in Port Solara."},
-        {"id": second.id, "headline": "Emberline makes 99 lamps", "body": "Oliver now asks 1,012 NCR in Port Solara."},
+        {"id": first.id, "headline": "Emberline makes its lamp cheaper", "body": "Oliver now asks €1,012 in Port Solara."},
+        {"id": second.id, "headline": "Emberline makes 99 lamps", "body": "Oliver now asks €1,012 in Port Solara."},
     ]}))
     assert news.polish(world.id, 2, settings=settings(), claude=claude) == 1
     session.expire_all()

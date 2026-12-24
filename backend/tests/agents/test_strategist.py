@@ -5,7 +5,7 @@ from collections import Counter
 
 import pytest
 
-from chaos.agents.brief import PastAction, PastDecision
+from chaos.agents.brief import PastAction, PastDecision, euros
 from chaos.agents.schemas import CeoDecision, parse_action
 from chaos.agents.strategist import Strategist
 from chaos.agents.styles import STYLES, from_traits, style_of
@@ -175,3 +175,7 @@ def test_a_buyout_is_judged_by_its_price(offer, accept):
     ]
     for name in NAMES:
         assert actions(decide(name, report), "respond_proposal")[0]["accept"] is accept
+
+
+def test_amounts_are_written_in_euros():
+    assert [euros(1234), euros(-1234.56, 2), euros(9.336, 2), euros(-0.3), euros(0)] == ["€1,234", "-€1,234.56", "€9.34", "€0", "€0"]

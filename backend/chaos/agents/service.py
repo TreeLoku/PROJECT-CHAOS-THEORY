@@ -14,7 +14,7 @@ import logging
 import math
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import replace
@@ -36,6 +36,7 @@ from .prompts import output_schema, system_prompt, user_prompt
 from .providers.base import CeoProvider, Reply
 from .providers.claude import ClaudeCeoProvider
 from .providers.mock import MockCeoProvider
+from .realnames import neutral
 from .schemas import CeoDecision, parse_action
 
 log = logging.getLogger(__name__)
@@ -69,11 +70,11 @@ def storable(value: Any, depth: int = 0) -> Any:
     return clean_text(str(value), MAX_TEXT)
 
 
-def check(data: Any) -> tuple[CeoDecision | None, str]:
+def check(data: Any, report: Mapping[str, Any] | None = None) -> tuple[CeoDecision | None, str]:
     """Returns (decision, "") or (None, what is wrong with it). One bad action among good ones is left to the engine,
     which rejects it alone; an answer without a single usable action is refused as a whole."""
     try:
-        decision = CeoDecision.model_validate(storable(data))
+        decision = CeoDecision.model_validate(neutral(storable(data), report or {}))
     except ValidationError as error:
         problems = [f"{'.'.join(map(str, e['loc'])) or 'decision'}: {e['msg']}" for e in error.errors(include_url=False, include_input=False)]
         return None, "; ".join(problems[:5])
@@ -150,7 +151,7 @@ def _ask_model(provider: CeoProvider, brief: Brief, agent_id: int, world_id: int
             if not allowed:
                 return None, None, problem or "AI budget reached"
             reply = _timed(provider, brief, feedback)
-            decision, problem = check(reply.data) if reply.data is not None else (None, reply.error or "no answer")
+            decision, problem = check(reply.data, brief.report) if reply.data is not None else (None, reply.error or "no answer")
             with transaction() as session:
                 _record_call(session, world_id, agent_id, brief.day, reply, problem)
         if decision:
@@ -216,7 +217,7 @@ def load_brief(session: Session, company_id: int, day: int) -> tuple[int, Brief]
 
 def _decide_offline(brief: Brief) -> tuple[CeoDecision, Reply, str]:
     reply = _timed(MockCeoProvider(), brief, None)
-    decision, problem = check(reply.data) if reply.data is not None else (None, reply.error or "no answer")
+    decision, problem = check(reply.data, brief.report) if reply.data is not None else (None, reply.error or "no answer")
     if decision:
         return decision, reply, ""
     log.error("The offline strategist gave no usable decision for %s on day %s: %s", brief.persona.name, brief.day, problem)

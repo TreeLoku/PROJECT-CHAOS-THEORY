@@ -27,13 +27,13 @@ MAX_ARTICLES = 12
 MAX_OUTPUT_TOKENS = 8000
 REWRITER = ClaudeJson.name  # the author of a rewritten article; every other article is still the engine's template
 
-_NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?\s?%?")
+_NUMBER = re.compile(r"(?:(?<!\w)[-−])?€?\d[\d,]*(?:\.\d+)?\s?%?")  # the sign and the unit are part of the fact
 _WORD = re.compile(r"[^\W\d_]+(?:['’\-][^\W\d_]+)*")
 _SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[^\w\s]*[A-Z])")
 # Words a rewrite may add, because they carry no fact of their own. Negations, causes and quantities are left out on purpose.
 _NEUTRAL = set(
     """a about after also am an and are as asks at be been before being but by did do does during for from had has have he
-    her here hers him his how i in instead into is it its itself just makes meanwhile ncr now of off on one onto our out
+    her here hers him his how i in instead into is it its itself just makes meanwhile now of off on one onto our out
     over own say says see sees she shoppers so than that the their them then there these they this those through to today
     under until up us was we were what when where which while who will with""".split()
 )
@@ -236,7 +236,7 @@ def _unsupported(sentence: str, numbers: set[str], exact: set[str], meanings: se
 
 
 def _number(text: str) -> str:
-    digits = text.replace(",", "").replace(" ", "")
+    digits = text.replace(",", "").replace(" ", "").replace("−", "-")
     percent = digits.endswith("%")
     digits = digits.rstrip("%")
     if "." in digits:
