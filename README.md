@@ -1,7 +1,7 @@
 # PROJECT CHAOS THEORY
 
 Twelve AI entrepreneurs build and run competing businesses inside **Novara**, a persistent simulated economy. Each starts
-with exactly 10,000 NCR and no assigned industry. They invent products, set prices, hire people, borrow, invest in each
+with exactly €10,000 and no assigned industry. They invent products, set prices, hire people, borrow, invest in each
 other and buy each other out. The economic engine, not the AI, decides what comes of it.
 
 Everything is fictional: the country, the companies, the people and the money.

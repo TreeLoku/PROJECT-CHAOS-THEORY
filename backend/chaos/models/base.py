@@ -12,7 +12,7 @@ def utcnow() -> datetime:
 
 
 pk = Annotated[int, mapped_column(BigInteger, primary_key=True, autoincrement=True)]
-ncr = Annotated[Decimal, mapped_column(Numeric(20, 2), default=Decimal("0.00"))]
+euro = Annotated[Decimal, mapped_column(Numeric(20, 2), default=Decimal("0.00"))]
 short = Annotated[str, mapped_column(String(120))]
 long = Annotated[str, mapped_column(Text, default="")]
 ts = Annotated[datetime, mapped_column(DateTime(timezone=True), default=utcnow)]

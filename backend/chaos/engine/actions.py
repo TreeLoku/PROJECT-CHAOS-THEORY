@@ -5,6 +5,7 @@ pay for it, then posts through the ledger. A refused action changes nothing."""
 
 import logging
 import math
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
@@ -169,7 +170,16 @@ def _spend(ctx: Context, company: Company, amount: Decimal, account: str, kind: 
 def _check_price(ctx: Context, market: Market, price: Decimal) -> None:
     reference = float(market.reference_price) * ctx.world.price_level
     if not reference * 0.15 <= float(price) <= reference * 6:
-        raise Refused(f"a price of {price} is implausible in this market (reference {reference:,.2f})")
+        raise Refused(f"a price of {price} is implausible in this market (reference €{reference:,.2f})")
+
+
+def _own_words(ctx: Context, *texts: str) -> None:
+    """Companies trade under their own name, not under that of an established brand or a supplier."""
+    known = [b.name for brands in ctx.brands.values() for b in brands] + [s.name for s in ctx.suppliers]
+    for text in texts:
+        for name in known:
+            if re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.IGNORECASE):
+                raise Refused(f"{name} is the name of an existing company; use your own words")
 
 
 # Handlers
@@ -181,6 +191,7 @@ def establish_company(ctx: Context, company: Company, act: a.EstablishCompany) -
     region, market = _region(ctx, act.home_region), _market(ctx, act.focus_market)
     if any(c.name.casefold() == act.name.casefold() for c in ctx.companies.values() if c.id != company.id):
         raise Refused("that company name is taken")
+    _own_words(ctx, act.name, act.mission)
     company.home_region_id = region.id
     try:
         _lease(ctx, company, region, "studio")
@@ -218,6 +229,7 @@ def create_product(ctx: Context, company: Company, act: a.CreateProduct) -> str:
         raise Refused(f"a company can run at most {MAX_PRODUCTS} products")
     if any(p.name.casefold() == act.name.casefold() for p in own):
         raise Refused("you already sell a product with that name")
+    _own_words(ctx, act.name, act.description)
     _check_price(ctx, market, act.target_price)
     cost, quality, _, _ = TIERS[act.tier]
     _spend(ctx, company, cost, "research", "product_launch", f"Development of {act.name}")
@@ -234,7 +246,7 @@ def create_product(ctx: Context, company: Company, act: a.CreateProduct) -> str:
     ctx.session.flush()
     ctx.products[product.id] = product
     ctx.event("product_launch", "company", f"{company.name} launches {product.name}",
-              f"A {act.tier} {market.name.lower()} product at {product.price} NCR. {act.description}", major=first,
+              f"A {act.tier} {market.name.lower()} product at €{product.price}. {act.description}", major=first,
               company=company, market_id=market.id, product_id=product.id, price=str(product.price))
     return f"launched with quality {product.quality:.0f}"
 
@@ -248,8 +260,8 @@ def set_price(ctx: Context, company: Company, act: a.SetPrice) -> str:
     product.price = act.price
     change = float(act.price / old - 1)
     if abs(change) >= 0.05:
-        ctx.event("price_change", "market", f"{company.name} {'raises' if change > 0 else 'cuts'} {product.name} to {act.price} NCR",
-                  f"The price moves {change:+.0%} from {old} NCR.", company=company, market_id=product.market_id,
+        ctx.event("price_change", "market", f"{company.name} {'raises' if change > 0 else 'cuts'} {product.name} to €{act.price}",
+                  f"The price moves {change:+.0%} from €{old}.", company=company, market_id=product.market_id,
                   product_id=product.id, old=str(old), new=str(act.price))
     return f"price {old} to {act.price}"
 
@@ -304,6 +316,7 @@ def invest_research(ctx: Context, company: Company, act: a.InvestResearch) -> st
 
 def launch_marketing(ctx: Context, company: Company, act: a.LaunchMarketing) -> str:
     _established(company)
+    _own_words(ctx, act.message)
     _spend(ctx, company, act.amount, "marketing", "marketing", f"Campaign by {company.name}")
     reach = 1 - math.exp(-float(act.amount) / 1800)
     partners = [p for p in ctx.partnerships if p.kind == "co_marketing" and company.id in (p.company_a_id, p.company_b_id)]
@@ -313,7 +326,7 @@ def launch_marketing(ctx: Context, company: Company, act: a.LaunchMarketing) -> 
         ally = ctx.companies[p.company_b_id if p.company_a_id == company.id else p.company_a_id]
         ally.awareness = round(min(100.0, ally.awareness + (100 - ally.awareness) * reach / 3), 3)
     if act.amount >= 1000:
-        ctx.event("campaign", "company", f"{company.name} runs a {act.amount:,.0f} NCR campaign", act.message, company=company)
+        ctx.event("campaign", "company", f"{company.name} runs a €{act.amount:,.0f} campaign", act.message, company=company)
     return f"awareness +{gain:.1f}"
 
 
@@ -332,7 +345,7 @@ def hire(ctx: Context, company: Company, act: a.Hire) -> str:
     if not hired:
         raise Refused("nobody suitable accepted the salary, or there is no cash to hire", failed=True)
     ctx.event("hiring", "labour", f"{company.name} hires {len(hired)} in {act.role}",
-              f"The offer is {act.daily_salary} NCR a day.", company=company, count=len(hired), role=act.role)
+              f"The offer is €{act.daily_salary} a day.", company=company, count=len(hired), role=act.role)
     return f"hired {len(hired)} of {act.count}"
 
 
@@ -421,12 +434,12 @@ def take_loan(ctx: Context, company: Company, act: a.TakeLoan) -> str:
     limit = credit.credit_limit(ctx, company)
     amount = min(act.amount, limit)
     if amount < 100:
-        raise Refused(f"the bank declined: available credit is {limit:,.2f} NCR", failed=True)
+        raise Refused(f"the bank declined: available credit is €{limit:,.2f}", failed=True)
     loan = credit.lend(ctx, company, amount, act.term_days)
-    ctx.event("loan", "finance", f"{company.name} borrows {amount:,.0f} NCR",
+    ctx.event("loan", "finance", f"{company.name} borrows €{amount:,.0f}",
               f"The Bank of Novara lends for {act.term_days} days at {loan.daily_rate:.3%} a day.", major=amount >= 20_000,
               company=company, amount=str(amount))
-    return f"borrowed {amount:,.2f} at {loan.daily_rate:.3%} a day"
+    return f"borrowed €{amount:,.2f} at {loan.daily_rate:.3%} a day"
 
 
 def repay_loan(ctx: Context, company: Company, act: a.RepayLoan) -> str:
@@ -436,7 +449,7 @@ def repay_loan(ctx: Context, company: Company, act: a.RepayLoan) -> str:
     paid = credit.repay(ctx, company, loan, act.amount)
     if not paid:
         raise Refused("no cash to repay with", failed=True)
-    return f"repaid {paid:,.2f}"
+    return f"repaid €{paid:,.2f}"
 
 
 def _lease(ctx: Context, company: Company, region: Region, kind: str) -> Property:
@@ -465,7 +478,7 @@ def lease_property(ctx: Context, company: Company, act: a.LeaseProperty) -> str:
     _established(company)
     place = _lease(ctx, company, ctx.regions[company.home_region_id], act.kind)  # type: ignore[index]
     ctx.event("lease", "company", f"{company.name} moves into {place.name}",
-              f"A {act.kind} for up to {place.capacity} people at {place.daily_rent} NCR a day.", company=company,
+              f"A {act.kind} for up to {place.capacity} people at €{place.daily_rent} a day.", company=company,
               major=act.kind == "factory", region_id=place.region_id)
     return f"leased {place.name}"
 
@@ -515,6 +528,7 @@ def open_market(ctx: Context, company: Company, act: a.OpenMarket) -> str:
         raise Refused("the market needs a plain name")
     if key in ctx.market_by_key or any(m.name.casefold() == act.name.casefold() for m in ctx.markets.values()):
         raise Refused("that market already exists")
+    _own_words(ctx, act.name, act.description)
     if len(ctx.markets) >= MAX_MARKETS:
         raise Refused("consumers have no appetite for another new category")
     _spend(ctx, company, NEW_MARKET_FEE, "research", "market_creation", f"Creating the {act.name} market")
@@ -547,8 +561,8 @@ def pay_dividend(ctx: Context, company: Company, act: a.PayDividend) -> str:
     if company.days_in_arrears:
         raise Refused("obligations come before dividends")
     deals.distribute_to_shareholders(ctx, company, act.amount, "dividend")
-    ctx.event("dividend", "finance", f"{company.name} pays a {act.amount:,.0f} NCR dividend", "", company=company, amount=str(act.amount))
-    return f"paid {act.amount:,.2f}"
+    ctx.event("dividend", "finance", f"{company.name} pays a €{act.amount:,.0f} dividend", "", company=company, amount=str(act.amount))
+    return f"paid €{act.amount:,.2f}"
 
 
 Handler = Callable[[Context, Company, Any], str]

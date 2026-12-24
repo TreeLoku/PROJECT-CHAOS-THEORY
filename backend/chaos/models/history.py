@@ -6,7 +6,7 @@ from typing import Any
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from .base import Base, fk, long, ncr, pk, short, ts
+from .base import Base, euro, fk, long, pk, short, ts
 
 
 class Event(Base):
@@ -82,17 +82,17 @@ class EconomySnapshot(Base):
     id: Mapped[pk]
     world_id: Mapped[int] = fk("worlds.id", index=False)
     day: Mapped[int]
-    gdp: Mapped[ncr]
-    consumer_spending: Mapped[ncr]
-    company_revenue: Mapped[ncr]
-    company_profit: Mapped[ncr]
-    company_cash: Mapped[ncr]
-    company_valuation: Mapped[ncr]
-    government_cash: Mapped[ncr]
-    household_cash: Mapped[ncr]
-    outstanding_loans: Mapped[ncr]
-    money_supply: Mapped[ncr]
-    average_wage: Mapped[ncr]
+    gdp: Mapped[euro]
+    consumer_spending: Mapped[euro]
+    company_revenue: Mapped[euro]
+    company_profit: Mapped[euro]
+    company_cash: Mapped[euro]
+    company_valuation: Mapped[euro]
+    government_cash: Mapped[euro]
+    household_cash: Mapped[euro]
+    outstanding_loans: Mapped[euro]
+    money_supply: Mapped[euro]
+    average_wage: Mapped[euro]
     price_index: Mapped[float]
     inflation: Mapped[float]  # 7-day change in the price index
     growth: Mapped[float]  # 7-day change in GDP

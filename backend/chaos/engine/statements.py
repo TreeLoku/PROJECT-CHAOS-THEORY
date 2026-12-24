@@ -8,6 +8,8 @@ from decimal import Decimal
 from sqlalchemy import case, func, select, text
 
 from ..models import (
+    Brand,
+    BrandDay,
     Company,
     CompanyFinance,
     EconomySnapshot,
@@ -38,13 +40,21 @@ def close_markets(ctx: Context) -> None:
     for market_id, entity, amount, units in sales:
         assert market_id is not None and units is not None  # sales always carry both
         by_market[market_id].append((entity, amount, int(units)))
+    branded: dict[int, tuple[int, Decimal]] = {
+        market_id: (int(units), revenue) for market_id, units, revenue in ctx.session.execute(
+            select(Brand.market_id, func.sum(BrandDay.units_sold), func.sum(BrandDay.revenue))
+            .join(BrandDay, BrandDay.brand_id == Brand.id)
+            .where(Brand.world_id == ctx.world.id, BrandDay.day == ctx.day).group_by(Brand.market_id)
+        )
+    }
     rows = ctx.session.scalars(select(MarketPrice).where(MarketPrice.world_id == ctx.world.id, MarketPrice.day == ctx.day))
     for row in rows:
         market, sold = ctx.markets[row.market_id], by_market[row.market_id]
         row.company_revenue = sum((a for _, a, _ in sold), ZERO)
         row.units_sold = sum(u for _, _, u in sold)
-        incumbent_price = money(float(market.reference_price) * ctx.world.price_level)
-        traded = row.units_sold + row.incumbent_revenue / incumbent_price
+        incumbent_price = ctx.brand_price(market, None)
+        brand_units, brand_revenue = branded.get(market.id, (0, ZERO))
+        traded = row.units_sold + brand_units + (row.incumbent_revenue - brand_revenue) / incumbent_price
         row.average_price = money((row.company_revenue + row.incumbent_revenue) / traded) if traded else incumbent_price
         row.products_offered = sum(1 for p in ctx.products.values() if p.market_id == market.id and p.status == "active")
         if row.company_revenue:

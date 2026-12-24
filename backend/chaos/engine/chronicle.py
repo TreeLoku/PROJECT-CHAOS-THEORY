@@ -5,6 +5,7 @@ from decimal import Decimal
 from sqlalchemy import select
 
 from ..models import CompanyFinance, Event, NewsArticle, NewsArticleEvent
+from ..money import euros
 from .context import Context
 
 IMPORTANCE = {
@@ -55,8 +56,8 @@ def _body(ctx: Context, event: Event, finances: dict[int, CompanyFinance]) -> st
         if company.status in ("active", "distressed") and row.revenue > 0:
             direction = "a profit" if row.net_profit >= 0 else "a loss"
             parts.append(
-                f"{company.name} closed day {ctx.day} with {row.revenue:,.0f} NCR in sales and {direction} of "
-                f"{abs(row.net_profit):,.0f} NCR. It is valued at {row.valuation:,.0f} NCR."
+                f"{company.name} closed day {ctx.day} with €{row.revenue:,.0f} in sales and {direction} of "
+                f"€{abs(row.net_profit):,.0f}. It is valued at €{row.valuation:,.0f}."
             )
     return " ".join(parts) or event.title
 
@@ -68,12 +69,12 @@ def _market_report(ctx: Context, finances: dict[int, CompanyFinance]) -> None:
     total = sum((f.revenue for f in trading), Decimal(0))
     top, best = trading[0], max(trading, key=lambda f: (f.net_profit, -f.company_id))
     event = ctx.event(
-        "market_close", "market", f"Day {ctx.day}: companies sell {total:,.0f} NCR", "", revenue=str(total),
+        "market_close", "market", f"Day {ctx.day}: companies sell €{total:,.0f}", "", revenue=str(total),
         leader=ctx.companies[top.company_id].name, sellers=len(trading),
     )
     text = (
-        f"{len(trading)} companies made sales today. {ctx.companies[top.company_id].name} led with {top.revenue:,.0f} NCR. "
-        f"The best result was {best.net_profit:,.0f} NCR at {ctx.companies[best.company_id].name}."
+        f"{len(trading)} companies made sales today. {ctx.companies[top.company_id].name} led with €{top.revenue:,.0f}. "
+        f"The best result was {euros(best.net_profit)} at {ctx.companies[best.company_id].name}."
     )
     _article(ctx, event, event.title, text)
 
@@ -97,11 +98,11 @@ def record_milestones(ctx: Context, finances: dict[int, CompanyFinance]) -> None
             continue
         ceo = ctx.ceos[company.ceo_id].name
         if row.net_profit > 0 and row.revenue > 0:
-            mark(f"profit:{company.id}", f"{company.name} posts its first daily profit", f"{ceo}'s company earned {row.net_profit:,.0f} NCR on day {ctx.day}.", company)
+            mark(f"profit:{company.id}", f"{company.name} posts its first daily profit", f"{ceo}'s company earned €{row.net_profit:,.0f} on day {ctx.day}.", company)
         for step in VALUATION_STEPS:
             if company.valuation >= step:
-                mark(f"value:{step}:{company.id}", f"{company.name} is now worth more than {step:,} NCR",
-                     f"{ceo} started with 10,000 NCR.", company)
+                mark(f"value:{step}:{company.id}", f"{company.name} is now worth more than €{step:,}",
+                     f"{ceo} started with €10,000.", company)
     ranking = sorted((c for c in ctx.live_companies if c.established), key=lambda c: (-c.valuation, c.id))
     if ranking and ctx.day >= 5:
         last = ctx.session.scalar(
@@ -111,4 +112,4 @@ def record_milestones(ctx: Context, finances: dict[int, CompanyFinance]) -> None
         ahead = len(ranking) < 2 or leader.valuation > ranking[1].valuation * Decimal("1.05")
         if ahead and (last is None or last.company_id != leader.id):
             ctx.event("new_leader", "company", f"{leader.name} becomes Novara's most valuable company",
-                      f"It is valued at {leader.valuation:,.0f} NCR.", major=True, company=leader)
+                      f"It is valued at €{leader.valuation:,.0f}.", major=True, company=leader)

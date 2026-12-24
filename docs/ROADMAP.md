@@ -5,7 +5,7 @@ A generation is done when its definition below holds and automated tests show it
 
 | # | Generation | Definition of done |
 |---|---|---|
-| 1 | Foundation | One command starts database, API, worker and dashboard. Migrations build the schema and can be undone. A new world has 12 companies with exactly 10,000 NCR each, and the same seed gives the same world. |
+| 1 | Foundation | One command starts database, API, worker and dashboard. Migrations build the schema and can be undone. A new world has 12 companies with exactly €10,000 each, and the same seed gives the same world. |
 | 2 | Economic engine | Every movement of money is a balanced entry and the database refuses others. The money supply never changes. A sale moves money, stock and tax together. Nothing is sold that is not in stock. |
 | 3 | Companies | 12 CEOs with different personalities found companies under their own names, without an assigned industry. Profile, goals and strategy are stored and visible. |
 | 4 | AI decisions | Claude and the offline strategist give the same typed decisions. Invalid answers are refused, failures fall back, memory persists, spending is capped. |

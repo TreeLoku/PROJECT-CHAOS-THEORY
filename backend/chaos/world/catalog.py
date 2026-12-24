@@ -1,4 +1,4 @@
-"""Static descriptions of Novara used to create a new world. All names are fictional."""
+"""Static descriptions of Novara used to create a new world. People and places are fictional."""
 
 from typing import NamedTuple
 
@@ -21,20 +21,35 @@ RESOURCES = [
     ("components", "Electronic components", "26.00"),
 ]
 
+# Real companies are a backdrop. Their prices, capacity and behaviour here are made up and say nothing about them.
 SUPPLIERS = [
     # name, resource, region, price factor, daily capacity, flexibility
-    ("Althea Farm Union", "grain", "meridia", 1.00, 2400, 0.7),
-    ("Harborline Foods", "grain", "solhaven", 1.08, 1600, 0.4),
-    ("Loom & Harrow", "textiles", "ironvale", 1.00, 900, 0.6),
-    ("Solara Weavers", "textiles", "solhaven", 1.12, 600, 0.8),
-    ("Skarn Timberworks", "timber", "northreach", 1.00, 700, 0.6),
-    ("Meridia Millwork", "timber", "meridia", 1.07, 400, 0.5),
-    ("Verdant Labs", "chemicals", "kessler", 1.00, 800, 0.5),
-    ("Brask Foundry", "metals", "ironvale", 1.00, 320, 0.4),
-    ("Northern Alloys", "metals", "northreach", 1.06, 240, 0.7),
-    ("Kessler Microsystems", "components", "kessler", 1.00, 420, 0.3),
-    ("Portside Electronics", "components", "solhaven", 1.09, 300, 0.6),
+    ("Cargill", "grain", "meridia", 1.00, 2400, 0.7),
+    ("The Greenery", "grain", "solhaven", 1.08, 1600, 0.4),
+    ("Lenzing", "textiles", "ironvale", 1.00, 900, 0.6),
+    ("Vlisco", "textiles", "solhaven", 1.12, 600, 0.8),
+    ("Stora Enso", "timber", "northreach", 1.00, 700, 0.6),
+    ("UPM", "timber", "meridia", 1.07, 400, 0.5),
+    ("Corbion", "chemicals", "kessler", 1.00, 800, 0.5),
+    ("Tata Steel", "metals", "ironvale", 1.00, 320, 0.4),
+    ("ArcelorMittal", "metals", "northreach", 1.06, 240, 0.7),
+    ("NXP", "components", "kessler", 1.00, 420, 0.3),
+    ("Infineon", "components", "solhaven", 1.09, 300, 0.6),
 ]
+
+BRANDS = {
+    # market: (name, price factor, popularity)
+    "food": [("Lidl", 0.86, 1.0), ("Albert Heijn", 1.04, 1.2), ("Carrefour", 1.0, 0.8)],
+    "fashion": [("H&M", 0.85, 1.2), ("Zara", 1.0, 1.0), ("Hugo Boss", 1.3, 0.4)],
+    "electronics": [("Xiaomi", 0.82, 0.9), ("Samsung", 1.0, 1.2), ("Apple", 1.25, 1.0)],
+    "mobility": [("Decathlon", 0.8, 1.0), ("Gazelle", 1.05, 1.0), ("Vespa", 1.25, 0.6)],
+    "home": [("IKEA", 0.85, 1.6), ("JYSK", 0.95, 0.9), ("Vitra", 1.35, 0.3)],
+    "wellness": [("Nivea", 0.85, 1.1), ("Holland & Barrett", 1.0, 0.8), ("Rituals", 1.15, 0.9)],
+    "entertainment": [("Netflix", 0.85, 1.2), ("Nintendo", 1.15, 1.0), ("Efteling", 1.2, 0.5)],
+    "software": [("Google", 0.9, 1.2), ("Microsoft", 1.05, 1.2), ("Adobe", 1.25, 0.6)],
+    "education": [("Duolingo", 0.8, 1.2), ("Coursera", 1.0, 0.9), ("LOI", 1.15, 0.7)],
+    "energy": [("Anker", 0.85, 1.0), ("Enphase", 1.05, 0.8), ("Tesla", 1.2, 0.9)],
+}
 
 MARKETS = [
     # key, name, description, budget weight, reference price, recipe, labour hours, elasticity, quality weight, perishable
@@ -152,7 +167,7 @@ CEOS = [
         "Oliver", "Price-focused competitor",
         "Frugal and blunt. Thinks most prices are an insult to the customer.",
         "Grew up behind the counter of a discount store in Skarn.",
-        50, 30, 78, 70, "Grinds: every tenth of a credit matters and every supplier hears about it.",
+        50, 30, 78, 70, "Grinds: every cent matters and every supplier hears about it.",
         "Make good products affordable for every household in Novara.",
         "Sell economy products at the lowest sustainable price and win on volume and procurement.",
     ),

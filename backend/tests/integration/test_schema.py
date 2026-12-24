@@ -42,11 +42,11 @@ def test_migrations_can_be_undone_and_replayed(database):
 
 
 def test_money_is_never_a_float(database):
-    """Every column that holds NCR is numeric. The listed float columns are ratios, scores and statistics."""
+    """Every column that holds euros is numeric. The listed float columns are ratios, scores and statistics."""
     money_words = ("balance", "amount", "price", "cost", "cash", "revenue", "salary", "wage", "debit", "credit", "rent",
                    "principal", "outstanding", "valuation", "book_value", "equity", "budget", "profit", "tax")
     not_money = {
-        ("suppliers", "price_factor"), ("customers", "price_sensitivity"), ("worlds", "price_level"),
+        ("suppliers", "price_factor"), ("brands", "price_factor"), ("customers", "price_sensitivity"), ("worlds", "price_level"),
         ("economy_snapshots", "price_index"), ("markets", "budget_weight"), ("regions", "rent_index"),
     }
     with db.get_engine().connect() as connection:

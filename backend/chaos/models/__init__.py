@@ -25,10 +25,22 @@ from .finance import (
     Transaction,
 )
 from .history import AuditLog, EconomySnapshot, Event, NewsArticle, NewsArticleEvent, SimulationTick
-from .world import Entity, Market, MarketPrice, Property, Region, Resource, Supplier, SupplierContract, World
+from .world import (
+    Brand,
+    BrandDay,
+    Entity,
+    Market,
+    MarketPrice,
+    Property,
+    Region,
+    Resource,
+    Supplier,
+    SupplierContract,
+    World,
+)
 
 __all__ = [
-    "Agent", "AgentDecision", "AgentMemory", "AiCall", "AuditLog", "BankAccount", "Base", "Ceo", "Company",
+    "Agent", "AgentDecision", "AgentMemory", "AiCall", "AuditLog", "BankAccount", "Base", "Brand", "BrandDay", "Ceo", "Company",
     "CompanyFinance", "CompanyRegion", "CompanyReport", "Customer", "DecisionAction", "EconomySnapshot", "Employee",
     "Entity", "Event", "Inventory", "Investment", "JournalEntry", "JournalLine", "JournalLineArchive",
     "LedgerAccount", "LedgerCheckpoint", "Loan", "Market", "MarketPrice", "NewsArticle", "NewsArticleEvent",

@@ -1,11 +1,11 @@
-"""Double-entry ledger and everything denominated in NCR."""
+"""Double-entry ledger and everything denominated in euros."""
 
 from decimal import Decimal
 
 from sqlalchemy import CheckConstraint, ForeignKey, Index, Numeric, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from .base import Base, fk, ncr, pk, short, ts
+from .base import Base, euro, fk, pk, short, ts
 
 
 class BankAccount(Base):
@@ -15,7 +15,7 @@ class BankAccount(Base):
     __table_args__ = (CheckConstraint("balance >= 0", name="no_overdraft"),)
     id: Mapped[pk]
     entity_id: Mapped[int] = mapped_column(ForeignKey("entities.id"), unique=True)
-    balance: Mapped[ncr]
+    balance: Mapped[euro]
     opened_at: Mapped[ts]
 
 
@@ -29,7 +29,7 @@ class LedgerAccount(Base):
     entity_id: Mapped[int] = fk("entities.id", index=False)
     code: Mapped[short]
     type: Mapped[short]
-    balance: Mapped[ncr]  # debits minus credits
+    balance: Mapped[euro]  # debits minus credits
 
 
 class JournalEntry(Base):
@@ -58,8 +58,8 @@ class JournalLine(Base):
     account_id: Mapped[int] = fk("ledger_accounts.id")
     entity_id: Mapped[int] = fk("entities.id", index=False)
     day: Mapped[int]
-    debit: Mapped[ncr]
-    credit: Mapped[ncr]
+    debit: Mapped[euro]
+    credit: Mapped[euro]
 
 
 class LedgerCheckpoint(Base):
@@ -68,8 +68,8 @@ class LedgerCheckpoint(Base):
     __tablename__ = "ledger_checkpoints"
     account_id: Mapped[int] = mapped_column(ForeignKey("ledger_accounts.id"), primary_key=True)
     through_day: Mapped[int]
-    debit: Mapped[ncr]
-    credit: Mapped[ncr]
+    debit: Mapped[euro]
+    credit: Mapped[euro]
 
 
 class JournalLineArchive(Base):
@@ -79,8 +79,8 @@ class JournalLineArchive(Base):
     account_id: Mapped[int] = mapped_column(index=True)
     entity_id: Mapped[int]
     day: Mapped[int]
-    debit: Mapped[ncr]
-    credit: Mapped[ncr]
+    debit: Mapped[euro]
+    credit: Mapped[euro]
 
 
 class Transaction(Base):
@@ -101,7 +101,7 @@ class Transaction(Base):
     kind: Mapped[short]
     payer_entity_id: Mapped[int] = fk("entities.id", index=False)
     payee_entity_id: Mapped[int] = fk("entities.id", index=False)
-    amount: Mapped[ncr]
+    amount: Mapped[euro]
     product_id: Mapped[int | None] = fk("products.id", nullable=True)
     market_id: Mapped[int | None] = fk("markets.id", nullable=True, index=False)
     region_id: Mapped[int | None] = fk("regions.id", nullable=True, index=False)
@@ -117,27 +117,27 @@ class CompanyFinance(Base):
     world_id: Mapped[int] = fk("worlds.id", index=False)
     company_id: Mapped[int] = fk("companies.id", index=False)
     day: Mapped[int]
-    revenue: Mapped[ncr]
-    cost_of_goods: Mapped[ncr]
-    wages: Mapped[ncr]
-    rent: Mapped[ncr]
-    marketing: Mapped[ncr]
-    research: Mapped[ncr]
-    other_expenses: Mapped[ncr]
-    interest: Mapped[ncr]
-    taxes: Mapped[ncr]
-    other_income: Mapped[ncr]
-    net_profit: Mapped[ncr]
-    cash: Mapped[ncr]
-    inventory_value: Mapped[ncr]
-    investments_value: Mapped[ncr]
-    other_assets: Mapped[ncr]
-    total_assets: Mapped[ncr]
-    loans: Mapped[ncr]
-    payables: Mapped[ncr]
-    total_liabilities: Mapped[ncr]
-    equity: Mapped[ncr]
-    valuation: Mapped[ncr]
+    revenue: Mapped[euro]
+    cost_of_goods: Mapped[euro]
+    wages: Mapped[euro]
+    rent: Mapped[euro]
+    marketing: Mapped[euro]
+    research: Mapped[euro]
+    other_expenses: Mapped[euro]
+    interest: Mapped[euro]
+    taxes: Mapped[euro]
+    other_income: Mapped[euro]
+    net_profit: Mapped[euro]
+    cash: Mapped[euro]
+    inventory_value: Mapped[euro]
+    investments_value: Mapped[euro]
+    other_assets: Mapped[euro]
+    total_assets: Mapped[euro]
+    loans: Mapped[euro]
+    payables: Mapped[euro]
+    total_liabilities: Mapped[euro]
+    equity: Mapped[euro]
+    valuation: Mapped[euro]
     units_sold: Mapped[int] = mapped_column(default=0)
     market_share: Mapped[float] = mapped_column(default=0.0)
     headcount: Mapped[int] = mapped_column(default=0)
@@ -151,8 +151,8 @@ class Loan(Base):
     id: Mapped[pk]
     world_id: Mapped[int] = fk("worlds.id")
     company_id: Mapped[int] = fk("companies.id")
-    principal: Mapped[ncr]
-    outstanding: Mapped[ncr]
+    principal: Mapped[euro]
+    outstanding: Mapped[euro]
     daily_rate: Mapped[Decimal] = mapped_column(Numeric(8, 6))
     term_days: Mapped[int]
     start_day: Mapped[int]
@@ -177,6 +177,6 @@ class Investment(Base):
     target_company_id: Mapped[int] = fk("companies.id")
     kind: Mapped[short]  # stake | acquisition
     day: Mapped[int]
-    amount: Mapped[ncr]
+    amount: Mapped[euro]
     shares: Mapped[int]
-    book_value: Mapped[ncr]  # falls to zero on write-off or sale
+    book_value: Mapped[euro]  # falls to zero on write-off or sale

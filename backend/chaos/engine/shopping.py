@@ -1,17 +1,18 @@
 """Step 11: consumers shop. Each household visits the market once a day at its own hour.
 
-For every category a household picks between the products sold in its region and an established incumbent brand.
+For every category a household picks between the products sold in its region and the established brands.
 The choice is a seeded multinomial logit over price, quality, reputation, awareness and loyalty (docs/ECONOMY_RULES.md).
 Money, stock, ratings and loyalty all change here, and only here, as a result of a sale."""
 
 import math
+import random
 from collections import defaultdict
 from decimal import Decimal
 
 from sqlalchemy import select
 
 from ..ledger.service import Line, Movement
-from ..models import Company, Customer, MarketPrice, Product
+from ..models import Brand, BrandDay, Company, Customer, MarketPrice, Product
 from ..money import ZERO, money
 from .context import Context, take_from_stock
 from .economy import ESSENTIALS_SHARE
@@ -37,6 +38,14 @@ def incumbent_appeal(market, day: int) -> float:
     if market.opened_day == 0:
         return INCUMBENT_APPEAL
     return -1.2 + (INCUMBENT_APPEAL + 1.2) * min(1.0, (day - market.opened_day) / 60)
+
+
+def choose_brand(brands: list[Brand], customer: Customer, rng: random.Random) -> Brand | None:
+    """Popular brands sell most; careful spenders lean to the cheaper ones and demanding households to the dearer ones."""
+    if not brands:
+        return None
+    lean = customer.quality_sensitivity - customer.price_sensitivity
+    return rng.choices(brands, [b.popularity * b.price_factor ** (2 * lean) for b in brands])[0]
 
 
 def purchase_satisfaction(product: Product, market, customer: Customer, price_level: float) -> float:
@@ -68,6 +77,7 @@ def process_purchases(ctx: Context) -> None:
     baskets: dict[int, list[tuple[Customer, int, Decimal]]] = defaultdict(list)
     incumbent: list[tuple[Customer, Decimal]] = []
     incumbent_by_market: dict[int, Decimal] = defaultdict(lambda: ZERO)
+    brand_sales: dict[int, tuple[int, Decimal]] = defaultdict(lambda: (0, ZERO))
 
     for customer in customers:
         cash = ctx.ledger.cash(customer.entity_id)
@@ -89,7 +99,8 @@ def process_purchases(ctx: Context) -> None:
                     if pick < 0:
                         choice = p
                         break
-                price: Decimal = choice.price if choice else money(float(market.reference_price) * level)
+                brand = None if choice else choose_brand(ctx.brands[market.id], customer, rng)
+                price: Decimal = choice.price if choice else ctx.brand_price(market, brand)
                 wanted = wallet / float(price)
                 quantity = min(MAX_UNITS, int(wanted) + (1 if rng.random() < wanted % 1 else 0))
                 if choice is None or remaining[choice.id] >= max(quantity, 1):
@@ -105,6 +116,9 @@ def process_purchases(ctx: Context) -> None:
             if choice is None:
                 spent_with_incumbents += cost
                 incumbent_by_market[market.id] += cost
+                if brand:
+                    units, revenue = brand_sales[brand.id]
+                    brand_sales[brand.id] = (units + quantity, revenue + cost)
                 continue
             remaining[choice.id] -= quantity
             baskets[choice.id].append((customer, quantity, cost))
@@ -128,6 +142,18 @@ def process_purchases(ctx: Context) -> None:
         )
         for row in rows:
             row.incumbent_revenue += incumbent_by_market[row.market_id]
+        _record_brand_sales(ctx, brand_sales)
+
+
+def _record_brand_sales(ctx: Context, sales: dict[int, tuple[int, Decimal]]) -> None:
+    today = {b.brand_id: b for b in ctx.session.scalars(
+        select(BrandDay).where(BrandDay.world_id == ctx.world.id, BrandDay.day == ctx.day))}
+    for brand_id, (units, revenue) in sorted(sales.items()):
+        if row := today.get(brand_id):
+            row.units_sold += units
+            row.revenue += revenue
+        else:
+            ctx.session.add(BrandDay(world_id=ctx.world.id, brand_id=brand_id, day=ctx.day, units_sold=units, revenue=revenue))
 
 
 def _remember(customer: Customer, company: Company, product: Product, market, level: float) -> None:

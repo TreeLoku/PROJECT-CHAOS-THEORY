@@ -1,11 +1,11 @@
 # The rules of Novara
 
 The engine in `backend/chaos/engine` applies these rules. The numbers here are the ones in the code; change both together.
-Money is Novara Credits (NCR), always in whole cents.
+Money is in euros, always in whole cents. Novara's euros are play money.
 
 ## Money
 
-* All money is created once, at genesis: 10,000 NCR for each of the twelve companies, plus opening balances for households,
+* All money is created once, at genesis: €10,000 for each of the twelve companies, plus opening balances for households,
   incumbents, suppliers, the government and the Bank of Novara. After that the total never changes.
 * Every movement is a balanced double entry. History is only added to; a correction is a new, opposite entry.
 * The Bank of Novara lends cash it holds. It cannot create money.
@@ -31,8 +31,8 @@ Money is Novara Credits (NCR), always in whole cents.
 
 * Until it is founded a company can do nothing else. Founding leases a studio, for a letting fee of three days' rent.
 * At most 8 actions a day, 6 products and 18 markets in the world.
-* Launching a product costs 300 (economy), 700 (standard) or 1,500 (premium) NCR. Base quality is 38, 52 or 66.
-* Opening a region costs 500 NCR plus an outlet lease. Creating a new market costs 2,000 NCR.
+* Launching a product costs €300 (economy), €700 (standard) or €1,500 (premium). Base quality is 38, 52 or 66.
+* Opening a region costs €500 plus an outlet lease. Creating a new market costs €2,000.
 * **Production** needs labour and materials. The founder works 8 hours a day for free; a production worker adds about 8.
   Operations staff raise the team's output by 8% each, up to 35%. Materials are bought automatically from the cheapest
   supplier, but never with money needed for today's payroll. Services and tickets cannot be stored.
@@ -40,14 +40,14 @@ Money is Novara Credits (NCR), always in whole cents.
   day, because rivals improve. **Marketing** and sales staff raise awareness, which fades by 3% a day.
 * **Supplier contracts** give a discount for a promised volume. After seven days the supplier ends a contract if less than
   half of the promise was bought, and refuses a new one for 30 days.
-* **Overheads**: 14 NCR a day, 3 per employee and 0.3% of the value of stock.
+* **Overheads**: €14 a day, €3 per employee and 0.3% of the value of stock.
 
 ## Work
 
-* People accept a job at or above their expectation. Employees of incumbents move for 12% more. Hiring costs 40 NCR each. Salaries
+* People accept a job at or above their expectation. Employees of incumbents move for 12% more. Hiring costs €40 each. Salaries
   cannot be cut while wages are unpaid.
 * Premises limit the headcount: studio 5, workshop 14, factory 45.
-* 12% income tax is withheld. The unemployed receive 38 NCR a day, adjusted for the price level.
+* 12% income tax is withheld. The unemployed receive €38 a day, adjusted for the price level.
 * Filling jobs gets harder as fewer people are looking, so some unemployment remains in good times.
 
 ## Bank, tax and shares

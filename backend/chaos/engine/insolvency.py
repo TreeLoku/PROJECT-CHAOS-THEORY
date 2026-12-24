@@ -90,7 +90,7 @@ def liquidate(ctx: Context, company: Company) -> None:
     ctx.agents[company.id].status = "retired"
     total = sum(debts.values(), ZERO)
     ctx.event("bankruptcy", "finance", f"{company.name} goes bankrupt",
-              f"The company closes with {total:,.0f} NCR in debts; {len(staff)} people lose their jobs and lenders write off {bank_loss:,.0f} NCR.",
+              f"The company closes with €{total:,.0f} in debts; {len(staff)} people lose their jobs and lenders write off €{bank_loss:,.0f}.",
               major=True, company=company, debts=str(total), jobs_lost=len(staff), bank_loss=str(bank_loss))
 
 

@@ -229,6 +229,7 @@ def public_information(ctx: Context) -> dict[str, Any]:
                 "products_offered": row.products_offered if row else 0, "demand_index": m.demand_index, "budget_weight": m.budget_weight,
                 "recipe": m.recipe, "labour_hours": m.labour_hours, "unit_material_cost": str(money(unit_material_cost(ctx, m, "standard"))),
                 "perishable": m.perishable, "opened_day": m.opened_day,
+                "brands": [{"name": b.name, "price": str(ctx.brand_price(m, b))} for b in ctx.brands[m.id]],
             }
         )
     established = [c for c in ctx.live_companies if c.established]

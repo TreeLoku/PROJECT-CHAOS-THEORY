@@ -1,6 +1,7 @@
 """Economic rules, one at a time."""
 
 import json
+import random
 from collections import Counter
 from decimal import Decimal
 
@@ -24,6 +25,7 @@ from chaos.engine.context import take_from_stock
 from chaos.ledger.archive import archive_lines
 from chaos.ledger.service import reconcile
 from chaos.models import (
+    BrandDay,
     Company,
     Customer,
     Employee,
@@ -37,7 +39,7 @@ from chaos.models import (
     Shareholder,
     Transaction,
 )
-from chaos.money import ZERO, allocate, money
+from chaos.money import ZERO, allocate, euros, money
 
 
 def shop_all_day(bench):
@@ -587,3 +589,67 @@ def test_reports_reveal_nothing_private_about_rivals(bench):
 
 def test_companies_are_separate(bench):
     assert len({c.entity_id for c in bench.session.scalars(select(Company))}) == 12
+
+
+def test_established_brands_sell_in_every_original_market(bench, books_balance):
+    for customer in bench.session.scalars(select(Customer)):
+        customer.budget_today = Decimal(2000)  # everyone buys something of everything
+        bench.ctx.pay(bench.ctx.general, customer.entity_id, Decimal(2000), "transfers", "income", "test_grant", "Test money")
+    shop_all_day(bench)
+    ctx = bench.at(1, 23)
+    statements.close_markets(ctx)
+    assert {m.key for m in ctx.markets.values() if len(ctx.brands[m.id]) >= 3} == {m.key for m in ctx.markets.values()}
+    for market in ctx.markets.values():
+        ids = [b.id for b in ctx.brands[market.id]]
+        units, revenue = bench.session.execute(
+            select(func.sum(BrandDay.units_sold), func.sum(BrandDay.revenue)).where(BrandDay.brand_id.in_(ids))).one()
+        figures = bench.session.scalar(select(MarketPrice).where(MarketPrice.market_id == market.id))
+        assert revenue == figures.incumbent_revenue > 0
+        assert figures.average_price == money(revenue / units)
+    books_balance()
+
+
+def test_careful_spenders_lean_to_the_cheaper_brand(bench):
+    brands = bench.ctx.brands[bench.ctx.market_by_key["electronics"].id]
+    cheapest = min(brands, key=lambda b: b.price_factor)
+
+    def share(price: float, quality: float) -> float:
+        customer = Customer(price_sensitivity=price, quality_sensitivity=quality)
+        rng = random.Random(1)
+        return sum(shopping.choose_brand(brands, customer, rng) is cheapest for _ in range(2000)) / 2000
+
+    assert share(1.4, 0.8) > share(0.6, 1.5) + 0.1
+
+
+@pytest.mark.parametrize("name", ["IKEA Living", "New ikea", "Cargill Foods"])
+def test_a_company_cannot_trade_under_a_real_name(bench, name):
+    company = bench.company()
+    row = bench.act(company, {"type": "establish_company", "name": name, "mission": "", "home_region": "solhaven", "focus_market": "home"})[0]
+    assert row.status != "executed" and "existing company" in row.detail
+    assert not company.established
+
+
+def test_an_ordinary_word_is_not_mistaken_for_a_brand(bench):
+    company = bench.company()
+    row = bench.act(company, {"type": "establish_company", "name": "Pineapple & Upmarket", "mission": "", "home_region": "solhaven", "focus_market": "food"})[0]
+    assert row.status == "executed", row.detail
+
+
+def test_campaigns_do_not_name_real_companies(bench):
+    company = bench.found()
+    row = bench.act(company, {"type": "launch_marketing", "amount": "100", "message": "Better than Lidl!"})[0]
+    assert row.status != "executed"
+    assert bench.ctx.cash(company) > 0
+
+
+def test_a_market_opened_by_a_ceo_has_no_brands(bench):
+    company = bench.found()
+    bench.act(company, {"type": "open_market", "name": "Night kitchens", "description": "", "parent_market": "food"})
+    ctx = bench.ctx
+    market = ctx.market_by_key["night_kitchens"]
+    assert ctx.brands[market.id] == []
+    assert ctx.brand_price(market, None) == money(float(market.reference_price) * ctx.world.price_level)
+
+
+def test_a_loss_is_written_with_the_minus_before_the_euro_sign():
+    assert (euros(Decimal("-1234.4")), euros(Decimal(20))) == ("-€1,234", "€20")
