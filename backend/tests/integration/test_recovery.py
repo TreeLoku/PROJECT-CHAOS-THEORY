@@ -26,6 +26,11 @@ def set_world(world_id, **values):
             setattr(world, key, value)
 
 
+def attempts(world_id):
+    with transaction() as s:
+        return s.scalar(select(func.coalesce(func.sum(SimulationTick.attempts), 0)).where(SimulationTick.world_id == world_id))
+
+
 def current_tick(world_id):
     with transaction() as s:
         return s.get_one(World, world_id).current_tick
@@ -97,7 +102,10 @@ def test_killing_the_worker_at_any_moment_loses_nothing(world_id, seed):
     for _ in range(6):
         process = subprocess.Popen([sys.executable, "-c", LOOP, str(world_id)], env=os.environ.copy())
         try:
-            time.sleep(1.2 + rng.random() * 1.2)
+            before, deadline = attempts(world_id), time.monotonic() + 60
+            while attempts(world_id) < before + 2 and time.monotonic() < deadline:  # however slow this computer is
+                time.sleep(0.01)
+            time.sleep(rng.random() * 0.3)
             assert process.poll() is None, "the worker stopped by itself"
         finally:
             process.send_signal(signal.SIGKILL)
