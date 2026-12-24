@@ -49,6 +49,13 @@ export function sampleState(residentCount = 200, day = 3, hour = 12) {
       mood_event: i === 0 || i === 3 ? { id: 1, kind: "milestone", tick: tick - 1, title: "A record day" } : null,
     } as Ceo;
   });
+  // A meeting stands in the diary of both, as one and the same visit.
+  for (const guest of ceos) {
+    for (const v of guest.visits) {
+      const host = ceos.find((c) => c.id === v.other_ceo_id);
+      if (host && !host.visits.some((h) => h.id === v.id)) host.visits = [...host.visits, { ...v, other_ceo_id: guest.id }].sort((a, b) => a.start_tick - b.start_tick);
+    }
+  }
   const purchases = residents.filter((r) => r.shopping_hour === hour || r.shopping_hour === hour - 1).flatMap((r): Purchase[] => {
     const shops = [`arcade:${r.region_id}`, `property:${companies[r.id % 12]!.home_property_id}`].slice(0, 1 + (r.id % 2));
     return shops.map((place) => ({ tick: at(day, r.shopping_hour), customer_id: r.id, place, company_id: place.startsWith("arcade") ? null : 1, amount: "18.40", items: [] }));

@@ -163,13 +163,25 @@ export function residentDay(resident: Resident, purchases: readonly Purchase[], 
   return weave(giveWay(work, shopping(purchases, day, map)), home, day, day + 24, map, LONGEST_COMMUTE - 0.12);
 }
 
-/** The visits of a CEO, and the meetings at which they receive another CEO, without overlaps. */
-function appointments(ceo: Ceo, all: readonly Ceo[], day: Hours, map: WorldMap): Stay[] {
+/** Who receives the other: the one whose company is in the building. Elsewhere the first of the two, as long as both agree. */
+function receives(ceo: Ceo, visit: Visit, city: CityState): boolean {
+  if (visit.other_ceo_id === null) return false;
+  const houses = (id: number) => {
+    const property = city.properties.find((p) => `property:${p.id}` === visit.place);
+    return property != null && property.company_id === id;
+  };
+  const other = city.ceos.find((c) => c.id === visit.other_ceo_id);
+  const [mine, theirs] = [houses(ceo.company_id), other !== undefined && houses(other.company_id)];
+  return mine === theirs ? ceo.id < visit.other_ceo_id : mine;
+}
+
+/** The visits of a CEO without overlaps. A meeting is in the diary of both; a diary that lacks it is completed from the other's. */
+function appointments(ceo: Ceo, city: CityState, day: Hours, map: WorldMap): Stay[] {
   const usable = (v: Visit) => v.status !== "cancelled" && v.start_tick >= day && v.end_tick <= day + 24 && map.place(v.place) !== null;
   const own = ceo.visits.filter(usable).map((visit): Stay => (
-    { start: visit.start_tick, end: visit.end_tick, doing: "visit", place: visit.place, fixed: true, visit, other: visit.other_ceo_id }));
-  const guests = all.filter((c) => c.id !== ceo.id).flatMap((guest) => guest.visits.filter((v) => v.other_ceo_id === ceo.id && usable(v)).map((visit): Stay => (
-    { start: visit.start_tick, end: visit.end_tick, doing: "host", place: visit.place, fixed: true, visit, other: guest.id })));
+    { start: visit.start_tick, end: visit.end_tick, doing: receives(ceo, visit, city) ? "host" : "visit", place: visit.place, fixed: true, visit, other: visit.other_ceo_id }));
+  const guests = city.ceos.filter((c) => c.id !== ceo.id).flatMap((guest) => guest.visits.filter((v) => v.other_ceo_id === ceo.id && usable(v) && !ceo.visits.some((o) => o.id === v.id)).map((visit): Stay => (
+    { start: visit.start_tick, end: visit.end_tick, doing: receives(guest, visit, city) ? "visit" : "host", place: visit.place, fixed: true, visit, other: guest.id })));
   const kept: Stay[] = [];
   for (const stay of [...own, ...guests]) {
     if (kept.every((k) => k.end <= stay.start || k.start >= stay.end)) kept.push(stay);
@@ -184,7 +196,7 @@ export function ceoDay(ceo: Ceo, city: CityState, time: Hours, map: WorldMap): S
   const work: Stay[] = office && map.place(office)
     ? [{ start: day + 7.6 + trait(ceo.id, 3), end: day + 17.7 + 1.6 * trait(ceo.id, 4), doing: "work", place: office, fixed: false }]
     : [];
-  return weave(giveWay(work, appointments(ceo, city.ceos, day, map)), `home:ceo:${ceo.id}`, day, day + 24, map, 3);
+  return weave(giveWay(work, appointments(ceo, city, day, map)), `home:ceo:${ceo.id}`, day, day + 24, map, 3);
 }
 
 export function stepAt(steps: readonly Step[], time: Hours): Step | null {

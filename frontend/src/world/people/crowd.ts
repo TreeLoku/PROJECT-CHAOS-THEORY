@@ -265,19 +265,21 @@ export interface Walker {
 }
 
 /** Farther away than this, a simpler body is drawn. */
-const NEAR = 45;
+const NEAR = 28;
+/** Farther still, a figure of a few hundred points without a shadow of its own. */
+const FAR = 75;
 
 export class Crowd {
   private readonly texture: DataTexture;
   private readonly clips: Record<CrowdAct, Clip>;
-  /** Soft and square bodies, near and far. */
+  /** Soft and square bodies, for each of the three distances. */
   private readonly batches: Batch[];
 
   constructor(capacity: number) {
     const baked = bakeClips();
     this.texture = baked.texture;
     this.clips = baked.clips;
-    this.batches = [0.42, 0.2].flatMap((detail, far) => [true, false].map((soft) => new Batch(crowdGeometry(soft, detail), this.texture, capacity, far === 0)));
+    this.batches = [0.42, 0.2, 0.08].flatMap((detail, far) => [true, false].map((soft) => new Batch(crowdGeometry(soft, detail), this.texture, capacity, far < 2)));
   }
 
   get meshes(): InstancedMesh[] {
@@ -296,7 +298,7 @@ export class Crowd {
   }
 
   add(w: Walker, distance: number) {
-    const batch = this.batches[(distance > NEAR ? 2 : 0) + (w.costume.soft ? 0 : 1)]!;
+    const batch = this.batches[(distance > FAR ? 4 : distance > NEAR ? 2 : 0) + (w.costume.soft ? 0 : 1)]!;
     matrix.compose(place.set(w.x, 0, w.z), turn.setFromAxisAngle(UP, w.heading), size.setScalar(w.costume.height));
     batch.add(matrix, this.rows(w.act, w.moment), w.costume, w.left > 0 ? this.rows(w.before, w.beforeMoment)[0] : 0, w.left);
   }

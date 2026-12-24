@@ -12,15 +12,18 @@ export function personMaterial(): MeshStandardMaterial {
   return shared;
 }
 
-const geometries = new Map<Look, BufferGeometry>();
+/** From this distance a founder is drawn with fewer points; from the next one with fewer still. */
+const LEVELS = [{ from: 0, detail: 1 }, { from: 16, detail: 0.5 }, { from: 50, detail: 0.22 }] as const;
+const geometries = LEVELS.map(() => new Map<Look, BufferGeometry>());
 
-function geometryOf(look: Look): BufferGeometry {
-  let geometry = geometries.get(look);
+function geometryOf(look: Look, level: number): BufferGeometry {
+  const known = geometries[level] as Map<Look, BufferGeometry>;
+  let geometry = known.get(look);
   if (!geometry) {
-    geometry = buildPerson(look);
+    geometry = buildPerson(look, LEVELS[level]!.detail);
     geometry.deleteAttribute("slot");
     geometry.deleteAttribute("variant");
-    geometries.set(look, geometry);
+    known.set(look, geometry);
   }
   return geometry;
 }
@@ -47,6 +50,7 @@ export class Character {
   readonly mesh: SkinnedMesh;
   readonly rest: readonly Vector3[];
   readonly bones: ThreeBone[];
+  private level = 2;
   private readonly held: { tablet: Mesh; phone: Mesh };
 
   constructor(readonly look: Look) {
@@ -61,7 +65,7 @@ export class Character {
         (this.bones[parent] as ThreeBone).add(bone);
       }
     });
-    this.mesh = new SkinnedMesh(geometryOf(look), personMaterial());
+    this.mesh = new SkinnedMesh(geometryOf(look, 2), personMaterial());
     this.mesh.add(this.bones[0] as ThreeBone);
     this.mesh.bind(new Skeleton(this.bones, this.rest.map((at) => new Matrix4().makeTranslation(-at.x, -at.y, -at.z))), new Matrix4());
     this.mesh.castShadow = true;
@@ -78,6 +82,14 @@ export class Character {
     this.held = { tablet: carry("tablet", B.handL), phone: carry("phone", B.handR) };
     // A fixed sphere that holds every pose, so three never has to skin the points to cull or to pick.
     this.mesh.boundingSphere = new Sphere(new Vector3(0, 0.95, 0), 1.3);
+  }
+
+  /** Fewer points when farther away. A small margin keeps the body from switching back and forth. */
+  detail(distance: number) {
+    const level = distance > LEVELS[2].from ? 2 : distance > LEVELS[1].from ? 1 : 0;
+    if (level === this.level || Math.abs(distance - (LEVELS[Math.max(level, this.level)]?.from ?? 0)) < 1) return;
+    this.level = level;
+    this.mesh.geometry = geometryOf(this.look, level);
   }
 
   apply(frame: Frame) {

@@ -611,6 +611,6 @@ export class BodyMaker {
 /** Everything from the top of the leg down, used to check the proportions. */
 export const LEG = THIGH + SHIN + ANKLE;
 
-export function buildPerson(look: Look, fine = true): BufferGeometry {
-  return new BodyMaker(look, fine).build();
+export function buildPerson(look: Look, detail = 1): BufferGeometry {
+  return new BodyMaker(look, detail > 0.3, new MeshBuilder(detail)).build();
 }
