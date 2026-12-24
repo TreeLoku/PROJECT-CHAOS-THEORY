@@ -6,8 +6,8 @@ import type { Leg, PlaceId, Point, Route } from "../contract.ts";
 import { add, dist, lengthOf, lerp, rounded, scale, sub, unit } from "./geometry.ts";
 import { ceoHome, type Plan, type Side } from "./plan.ts";
 
-/** Beyond this distance people take the car. */
-export const WALKABLE = 230;
+/** Beyond this distance people take the car: farther than this is no walk but a run in the time between a booked purchase and the next hour. */
+export const WALKABLE = 120;
 const LANE = 1.75;
 
 interface Graph {

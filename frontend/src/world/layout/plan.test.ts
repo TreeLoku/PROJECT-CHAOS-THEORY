@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { facts } from "./fixture.ts";
-import { dist } from "./geometry.ts";
+import { dist, lengthOf } from "./geometry.ts";
 import { Navigation } from "./navigation.ts";
 import { planCity, type Lot } from "./plan.ts";
 
@@ -80,7 +80,7 @@ describe("the default city", () => {
     const plan = planCity(facts(600));
     const ways = new Navigation(plan);
     for (const region of [1, 2, 3, 4, 5]) {
-      const lengths = plan.lots.filter((l) => l.regionId === region && l.kind !== "garden").map((l) => ways.route(l.key, `arcade:${region}`)!.length).sort((a, b) => a - b);
+      const lengths = plan.lots.filter((l) => l.regionId === region && l.kind !== "garden").map((l) => lengthOf(ways.walk(l.key, `arcade:${region}`)!)).sort((a, b) => a - b);
       expect(lengths[Math.floor(lengths.length / 2)]!).toBeLessThan(200);
     }
   });

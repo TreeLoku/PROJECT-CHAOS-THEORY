@@ -136,19 +136,19 @@ function weave(stays: readonly Stay[], home: PlaceId, from: Hours, to: Hours, ma
 
 const dayStart = (time: Hours) => Math.floor(time / 24) * 24;
 
-/** A shopping trip belongs to the hour of the purchase and the next one, which is as long as the API reports it. */
+/**
+ * A shopping trip belongs to the hour of the purchase and the next one, which is as long as the API reports it. Somebody who bought
+ * in several shops within the hour is seen in one of them, the one where they spent most: nobody can walk past all of them in time.
+ */
 function shopping(purchases: readonly Purchase[], day: Hours, map: WorldMap): Stay[] {
-  const own = purchases.filter((p): p is Purchase & { place: string } => p.place !== null && dayStart(p.tick) === day && map.place(p.place) !== null);
-  const stops = own.filter((p, i) => own.findIndex((other) => other.place === p.place && other.tick === p.tick) === i);
-  return stops.map((purchase): Stay => {
-    const same = stops.filter((p) => p.tick === purchase.tick);
-    const at = same.indexOf(purchase);
-    const start = purchase.tick + 0.8 + (at * 0.6) / same.length;
-    return {
-      start, end: start + 0.4 / same.length, doing: "shop", place: purchase.place, fixed: true, purchase,
-      notBefore: purchase.tick + 0.04, backBy: purchase.tick + 1.97,
-    };
-  });
+  const main = new Map<number, Purchase & { place: string }>();
+  for (const p of purchases) {
+    if (p.place === null || dayStart(p.tick) !== day || map.place(p.place) === null) continue;
+    const other = main.get(p.tick);
+    if (!other || Number(p.amount) > Number(other.amount)) main.set(p.tick, p as Purchase & { place: string });
+  }
+  return [...main.values()].sort((a, b) => a.tick - b.tick).map((purchase): Stay => (
+    { start: purchase.tick + 0.8, end: purchase.tick + 1.2, doing: "shop", place: purchase.place, fixed: true, purchase, notBefore: purchase.tick + 0.04, backBy: purchase.tick + 1.97 }));
 }
 
 export function residentDay(resident: Resident, purchases: readonly Purchase[], time: Hours, map: WorldMap): Step[] {

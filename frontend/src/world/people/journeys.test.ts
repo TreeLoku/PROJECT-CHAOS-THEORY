@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { along, ceoDay, journeyTime, METRES_PER_HOUR, residentDay, stepAt, type Step } from "./journeys.ts";
+import { along, ceoDay, journeyTime, METRES_PER_HOUR, residentDay, stepAt, type Purchase, type Step } from "./journeys.ts";
 import { sampleState } from "./sample.ts";
 
 function wholeDay(steps: readonly Step[], from: number) {
@@ -28,13 +28,14 @@ describe("a resident's day", () => {
       wholeDay(steps, 48);
       expect(steps[0]!.place).toBe(`home:${r.id}`);
       expect(steps.at(-1)!.place).toBe(`home:${r.id}`);
-      for (const p of own) {
-        const shop = steps.find((s) => s.doing === "shop" && s.place === p.place);
-        expect(shop, `${r.name} at ${p.place}`).toBeDefined();
-        expect(shop!.start).toBeGreaterThan(p.tick);
-        expect(shop!.end).toBeLessThan(p.tick + 2);
+      const hours = new Set(own.map((p) => p.tick));
+      for (const tick of hours) {
+        const shop = steps.find((s) => s.doing === "shop" && s.purchase?.tick === tick);
+        expect(own.filter((p) => p.tick === tick).map((p) => p.place), `${r.name} at ${tick}`).toContain(shop?.place);
+        expect(shop!.start).toBeGreaterThan(tick);
+        expect(shop!.end).toBeLessThan(tick + 2);
       }
-      expect(steps.filter((s) => s.doing === "shop")).toHaveLength(own.length);
+      expect(steps.filter((s) => s.doing === "shop")).toHaveLength(hours.size);
     }
   });
 
@@ -123,4 +124,22 @@ it("moves evenly along a route from door to door", () => {
   const end = route.legs.at(-1)!.points.at(-1)!;
   expect(before.x).toBeCloseTo(end[0]);
   expect(before.z).toBeCloseTo(end[1]);
+});
+
+describe("a shopper with a full basket", () => {
+  const { state, map } = sampleState(200, 3, 12);
+  const pace = (s: Step) => journeyTime(map.route(s.from!, s.place)) * METRES_PER_HOUR / (s.end - s.start) / 60;
+
+  it("goes to one shop when several sales were booked in the same hour, the biggest of them", () => {
+    const person = { ...state.residents[0]!, workplace: null, shift_start: null, shift_end: null };
+    const sale = (place: string, amount: string): Purchase => ({ tick: 60, customer_id: person.id, place, company_id: null, amount, items: [] });
+    const steps = residentDay(person, [sale("arcade:1", "4.00"), sale("property:2", "30.00"), sale("property:4", "9.00")], 60.5, map);
+    expect(steps.filter((s) => s.doing === "shop").map((s) => s.place)).toEqual(["property:2"]);
+  });
+
+  it("nobody has to run through the city like a car", () => {
+    const paces = state.residents.flatMap((r) => residentDay(r, state.city.purchases.filter((p) => p.customer_id === r.id), 60.5, map)).filter((s) => s.doing === "travel").map(pace);
+    expect(paces.length).toBeGreaterThan(200);
+    expect(Math.max(...paces)).toBeLessThan(3);
+  });
 });
