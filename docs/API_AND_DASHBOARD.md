@@ -8,7 +8,8 @@ opened directly rather than through nginx.
 * **Reading is public.** Each request reads one consistent, read-only snapshot of the live world.
 * **Money is a decimal string.** Browsers turn it into a number only to display it.
 * **Lists page by id.** Pass `next_before` back as `before`. Long day series are thinned to 400 points; `stride` says how many
-  days lie between two points, so sampled daily amounts must not be added up.
+  days lie between two points, so sampled daily amounts must not be added up. It is
+  never a multiple of 7, because taxes and dividends follow a 7-day cycle. Charts say when days are left out.
 * **"Last closed day"** is the latest day with an `economy_snapshots` row. The day in progress has no statements yet.
 * **Controls change the `worlds` row** and nothing else (`control.py`, contract in `INTERFACES.md`). Each leaves an audit entry.
 

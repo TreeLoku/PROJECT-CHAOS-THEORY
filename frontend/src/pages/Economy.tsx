@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Schema } from "../api/client.ts";
 import { useApi } from "../api/hooks.ts";
-import { change, count, decimal, ncr, percent, price, relative } from "../lib/format.ts";
+import { change, count, decimal, ncr, percent, price, relative, weekly } from "../lib/format.ts";
 import { Change, Choice, CompanyLink, Meter, RangeChoice } from "../ui/bits.tsx";
 import { SERIES, Shares, TimeChart, type Point, type Series } from "../ui/charts.tsx";
 import { Empty, Facts, Figures, Loaded, Page, Pane, Panes } from "../ui/layout.tsx";
@@ -11,9 +11,6 @@ type Snapshot = Schema<"SnapshotOut">;
 type Market = Schema<"MarketOut">;
 type Resource = Schema<"ResourceOut">;
 type Region = Schema<"RegionOut">;
-
-/** Growth and inflation compare with seven days earlier. Before day 8 the API stores a zero in their place. */
-const weekly = (day: number, value: number) => (day > 7 ? value : null);
 
 const otherCash = (s: Snapshot) => Number(s.money_supply) - Number(s.household_cash) - Number(s.company_cash) - Number(s.government_cash);
 

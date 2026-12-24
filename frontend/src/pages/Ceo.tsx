@@ -166,11 +166,13 @@ const SCOPES: { value: "short_term" | "long_term"; label: string }[] = [
   { value: "long_term", label: "Long term" },
 ];
 const FIRST_MEMORIES = 15;
+/** The most the API returns per kind of memory. */
+const MOST_MEMORIES = 200;
 
 function Memory({ id }: { id: number }) {
   const [scope, setScope] = useState<"short_term" | "long_term">("short_term");
   const [all, setAll] = useState(false);
-  const memory = useApi<Schema<"CeoMemoryOut">>("day", `/ceos/${id}/memory`);
+  const memory = useApi<Schema<"CeoMemoryOut">>("day", `/ceos/${id}/memory`, { limit: MOST_MEMORIES });
   return (
     <Pane
       title="Memory"
@@ -195,7 +197,7 @@ function Memory({ id }: { id: number }) {
                 ))}
               </ul>
               {!all && items.length > FIRST_MEMORIES && (
-                <Button className="mt-4" onClick={() => setAll(true)}>Show all {items.length}</Button>
+                <Button className="mt-4" onClick={() => setAll(true)}>{items.length < MOST_MEMORIES ? `Show all ${items.length}` : `Show the first ${MOST_MEMORIES}`}</Button>
               )}
             </>
           );

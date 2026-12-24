@@ -59,6 +59,9 @@ export function words(identifier: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** Growth and inflation compare with seven days earlier. Before day 8 the API stores a zero in their place. */
+export const weekly = (day: number, value: number): number | null => (day > 7 ? value : null);
+
 /** Relative change, or null when there is no base to compare with. */
 export function relative(now: Money | null | undefined, before: Money | null | undefined): number | null {
   if (!known(now) || !known(before) || Number(before) === 0) return null;

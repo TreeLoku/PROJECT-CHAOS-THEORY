@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Schema } from "../api/client.ts";
 import { useApi, useCompanies, useFeed } from "../api/hooks.ts";
-import { count, ncr, percent, relative } from "../lib/format.ts";
+import { count, decimal, ncr, percent, relative, weekly } from "../lib/format.ts";
 import { Change, CompanyLink, RangeChoice, Signed, Status, TextLink } from "../ui/bits.tsx";
 import { SERIES, TimeChart } from "../ui/charts.tsx";
 import { EventList } from "../ui/history.tsx";
@@ -41,8 +41,8 @@ function Headline({ overview }: { overview: Schema<"EconomyOverview"> }) {
         { label: "Payments today", value: count(overview.transactions_today), detail: <>worth {ncr(overview.transaction_volume_today)} NCR</> },
         { label: "Unemployment", value: percent(overview.unemployment) },
         {
-          label: "Inflation, 7 days", value: percent(latest?.inflation),
-          detail: latest ? <>price index {latest.price_index.toFixed(3)}</> : "after the first closed day",
+          label: "Inflation, 7 days", value: percent(latest && weekly(latest.day, latest.inflation)),
+          detail: latest && latest.day > 7 ? <>price index {decimal(latest.price_index)}</> : "known from day 8",
         },
       ]}
     />

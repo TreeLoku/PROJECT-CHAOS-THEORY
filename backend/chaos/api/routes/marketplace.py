@@ -4,6 +4,7 @@ from fastapi import APIRouter
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, aliased
 
+from ...engine.cycle import DECISION_HOUR
 from ...models import Company, Entity, Inventory, Market, Product, Transaction, World
 from ..deps import Before, Db, Id, Keyword, Limit, LiveWorld, company_of
 from ..schemas import CompanyRef, MarketRef, ProductOut, TransactionOut, TransactionPage
@@ -29,13 +30,20 @@ def list_products(
         query = query.where(Market.key == market)
     if not include_discontinued:
         query = query.where(Product.status == "active")
+    # The counters of the day restart with production. Until then, and once a product is withdrawn, they are of an earlier day.
+    producing = world.hour >= DECISION_HOUR
+
+    def today(product: Product, value: int) -> int:
+        return value if producing and product.status == "active" else 0
+
     return [
         ProductOut(
             id=p.id, name=p.name, description=p.description, company=CompanyRef.model_validate(c),
             market=MarketRef.model_validate(m), tier=p.tier, status=p.status, price=p.price,
             reference_price=m.reference_price, quality=p.quality, rating=p.rating if p.rating_count else None,
-            rating_count=p.rating_count, units_sold=p.units_sold, sold_today=p.sold_today,
-            produced_today=p.produced_today, unmet_demand=p.unmet_demand, production_target=p.production_target,
+            rating_count=p.rating_count, units_sold=p.units_sold, sold_today=today(p, p.sold_today),
+            produced_today=today(p, p.produced_today), unmet_demand=today(p, p.unmet_demand),
+            production_target=p.production_target,
             stock=stock, launched_day=p.launched_day,
         )
         for p, c, m, stock in session.execute(query.limit(1000))

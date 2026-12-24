@@ -1,4 +1,5 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 import { ApiError, type Schema } from "../api/client.ts";
 import { useCommand, useSession, useStatus } from "../api/hooks.ts";
@@ -61,7 +62,8 @@ function Controls({ status }: { status: Schema<"WorldStatus"> }) {
   const step = useCommand<{ hours: number }>("POST", "/simulation/step");
   const speed = useCommand<{ speed: number }>("POST", "/simulation/speed");
   const busy = [run, pause, step, speed].some((c) => c.isPending);
-  const failure = [run, pause, step, speed].find((c) => c.error)?.error;
+  // Only the newest command counts: an earlier failure says nothing once a later one succeeded.
+  const failure = [run, pause, step, speed].reduce((a, b) => (b.submittedAt > a.submittedAt ? b : a)).error;
   const running = status.status === "running";
   const speeds = SPEEDS.includes(status.speed) ? SPEEDS : [...SPEEDS, status.speed].sort((a, b) => a - b);
 
@@ -109,6 +111,19 @@ function Notices({ status }: { status: Schema<"WorldStatus"> }) {
     return <Notice><strong>The simulation worker is not running,</strong> so time stands still. Start it with <code>chaos worker</code>.</Notice>;
   }
   return null;
+}
+
+/** True while anything on screen could not be refreshed and still shows its previous figures. */
+function useOutdated(): boolean {
+  const cache = useQueryClient().getQueryCache();
+  return useSyncExternalStore(
+    useCallback((changed) => cache.subscribe(changed), [cache]),
+    () => cache.getAll().some((q) => q.isActive() && q.state.status === "error" && q.state.data !== undefined),
+  );
+}
+
+function Outdated() {
+  return useOutdated() ? <Notice>Some figures could not be refreshed, so this page shows older ones. The next refresh tries again.</Notice> : null;
 }
 
 function TopBar({ status }: { status: Schema<"WorldStatus"> }) {
@@ -173,6 +188,7 @@ export function Shell() {
       <div className="flex min-w-0 flex-1 flex-col">
         {status.data && !missing && <TopBar status={status.data} />}
         {status.data && !missing && <Notices status={status.data} />}
+        {status.data && !missing && <Outdated />}
         {status.error && (missing || !status.data) ? (
           <>
             {!(missing && settings) && <Unavailable error={status.error} retry={() => void status.refetch()} />}
