@@ -12,4 +12,4 @@ class Refused(Exception):
 
 
 def short_of_cash(need: Decimal, have: Decimal) -> Refused:
-    return Refused(f"needs {need:,.2f} NCR but holds {have:,.2f}", failed=True)
+    return Refused(f"needs €{need:,.2f} but holds €{have:,.2f}", failed=True)

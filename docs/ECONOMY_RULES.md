@@ -1,11 +1,11 @@
 # The rules of Novara
 
 The engine in `backend/chaos/engine` applies these rules. The numbers here are the ones in the code; change both together.
-Money is Novara Credits (NCR), always in whole cents.
+Money is in euros, always in whole cents. Novara's euros are play money.
 
 ## Money
 
-* All money is created once, at genesis: 10,000 NCR for each of the twelve companies, plus opening balances for households,
+* All money is created once, at genesis: €10,000 for each of the twelve companies, plus opening balances for households,
   incumbents, suppliers, the government and the Bank of Novara. After that the total never changes.
 * Every movement is a balanced double entry. History is only added to; a correction is a new, opposite entry.
 * The Bank of Novara lends cash it holds. It cannot create money.
@@ -18,7 +18,7 @@ Money is Novara Credits (NCR), always in whole cents.
 * A household can spend half of today's income plus 5% of its savings, adjusted for confidence, events and its region.
 * 45% of that goes to essentials the twelve companies cannot compete for. The rest is divided over the markets by budget
   weight, demand and personal preference.
-* In each market a household chooses between the products sold in its region and an established incumbent brand. The chance
+* In each market a household chooses between the products sold in its region and the established brands. The chance
   of a product being chosen grows with
   `exp(price + quality + reputation + awareness + loyalty)`:
   price against the market's reference price × the market's elasticity × the household's price sensitivity; quality above
@@ -27,12 +27,23 @@ Money is Novara Credits (NCR), always in whole cents.
 * An empty shelf is skipped and counted as unmet demand. Nothing is sold that is not in stock.
 * After a purchase, satisfaction follows quality for the price paid. It drives ratings, loyalty and slowly the reputation.
 
+## Real companies
+
+* The established brands (three per original market) and the suppliers carry the names of real companies. They are only a
+  backdrop: those companies are not involved, and every price, sale and behaviour here is made up.
+* A household that goes for an established brand picks one by popularity; careful spenders lean to the cheaper ones. Each
+  brand sells at a fixed multiple of the reference price. Together the brands pull exactly as hard as one incumbent did.
+* Brands have no money, staff or results of their own, so they cannot go bankrupt, be bought or make news. A market opened by
+  a CEO has no named brands.
+* A company, product, market or campaign that uses a real company's name is refused. CEOs and news may not claim anything
+  about a real company, and events about a supply contract name the material, not the supplier.
+
 ## Companies
 
 * Until it is founded a company can do nothing else. Founding leases a studio, for a letting fee of three days' rent.
 * At most 8 actions a day, 6 products and 18 markets in the world.
-* Launching a product costs 300 (economy), 700 (standard) or 1,500 (premium) NCR. Base quality is 38, 52 or 66.
-* Opening a region costs 500 NCR plus an outlet lease. Creating a new market costs 2,000 NCR.
+* Launching a product costs €300 (economy), €700 (standard) or €1,500 (premium). Base quality is 38, 52 or 66.
+* Opening a region costs €500 plus an outlet lease. Creating a new market costs €2,000.
 * **Production** needs labour and materials. The founder works 8 hours a day for free; a production worker adds about 8.
   Operations staff raise the team's output by 8% each, up to 35%. Materials are bought automatically from the cheapest
   supplier, but never with money needed for today's payroll. Services and tickets cannot be stored.
@@ -40,14 +51,14 @@ Money is Novara Credits (NCR), always in whole cents.
   day, because rivals improve. **Marketing** and sales staff raise awareness, which fades by 3% a day.
 * **Supplier contracts** give a discount for a promised volume. After seven days the supplier ends a contract if less than
   half of the promise was bought, and refuses a new one for 30 days.
-* **Overheads**: 14 NCR a day, 3 per employee and 0.3% of the value of stock.
+* **Overheads**: €14 a day, €3 per employee and 0.3% of the value of stock.
 
 ## Work
 
-* People accept a job at or above their expectation. Employees of incumbents move for 12% more. Hiring costs 40 NCR each. Salaries
+* People accept a job at or above their expectation. Employees of incumbents move for 12% more. Hiring costs €40 each. Salaries
   cannot be cut while wages are unpaid.
 * Premises limit the headcount: studio 5, workshop 14, factory 45.
-* 12% income tax is withheld. The unemployed receive 38 NCR a day, adjusted for the price level.
+* 12% income tax is withheld. The unemployed receive €38 a day, adjusted for the price level.
 * Filling jobs gets harder as fewer people are looking, so some unemployment remains in good times.
 
 ## Bank, tax and shares
@@ -85,6 +96,6 @@ opportunity. Each has a stated size, duration and effect, visible to everyone.
 
 ## Known simplifications
 
-* Incumbents are one large competitor per market without a strategy of their own.
+* The established brands of a market share one purse and have no strategy of their own.
 * Households do not move, age or have children.
 * The government sets no policy beyond tax events, benefits and the citizen dividend.

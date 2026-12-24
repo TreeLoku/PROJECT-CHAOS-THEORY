@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from ..ledger.service import Ledger, Line, Movement
 from ..models import (
     Agent,
+    Brand,
     Ceo,
     Company,
     CompanyRegion,
@@ -34,6 +35,7 @@ from ..models import (
 )
 from ..money import ZERO, money
 from ..rng import rng_for
+from ..world.names import real_names
 
 LIVE = ("active", "distressed")
 
@@ -118,6 +120,21 @@ class Context:
     @cached_property
     def suppliers(self) -> list[Supplier]:
         return self._all(Supplier)
+
+    @cached_property
+    def brands(self) -> dict[int, list[Brand]]:
+        """Established brands per market. A market opened by a CEO has none."""
+        found: dict[int, list[Brand]] = defaultdict(list)
+        for brand in self._all(Brand):
+            found[brand.market_id].append(brand)
+        return found
+
+    @cached_property
+    def real_names(self) -> frozenset[str]:
+        return real_names(self.session, self.world.id)
+
+    def brand_price(self, market: Market, brand: Brand | None) -> Decimal:
+        return money(float(market.reference_price) * self.world.price_level * (brand.price_factor if brand else 1.0))
 
     @cached_property
     def contracts(self) -> list[SupplierContract]:

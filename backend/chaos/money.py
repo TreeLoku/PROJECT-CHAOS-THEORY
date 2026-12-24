@@ -7,10 +7,15 @@ CENT = Decimal("0.01")
 
 
 def money(value: Decimal | int | float | str) -> Decimal:
-    """Convert to NCR, rounded half-up to the cent. A float goes through str so no binary noise leaks in."""
+    """Convert to euros, rounded half-up to the cent. A float goes through str so no binary noise leaks in."""
     if isinstance(value, float):
         value = str(value)
     return Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def euros(amount: Decimal) -> str:
+    """Whole euros for a text, with the minus before the sign: -€1,234."""
+    return f"{'-' if amount < 0 else ''}€{abs(amount):,.0f}"
 
 
 def allocate(total: Decimal, weights: list[Decimal]) -> list[Decimal]:

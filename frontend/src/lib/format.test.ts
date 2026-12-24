@@ -1,15 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { axis, change, count, ncr, NONE, percent, price, relative, words } from "./format.ts";
+import { axis, change, count, euroAxis, euros, NONE, percent, price, relative, words } from "./format.ts";
 
 describe("format", () => {
   it("writes money without inventing a value for missing data", () => {
-    expect(ncr("10000.00")).toBe("10,000");
-    expect(ncr("-1234.56")).toBe("−1,235");
-    expect(ncr("-0.40")).toBe("0");
-    expect(ncr("1614705.27")).toBe("1.6M");
-    expect(price("5.5")).toBe("5.50");
+    expect(euros("10000.00")).toBe("€10,000");
+    expect(euros("-1234.56")).toBe("−€1,235");
+    expect(euros("-0.40")).toBe("€0");
+    expect(euros("1614705.27")).toBe("€1.6M");
+    expect(price("5.5")).toBe("€5.50");
+    expect(price("-1234.56")).toBe("−€1,234.56");
     for (const missing of [null, undefined]) {
-      expect([ncr(missing), price(missing), count(missing), percent(missing), change(missing)]).toEqual(Array(5).fill(NONE));
+      expect([euros(missing), price(missing), count(missing), percent(missing), change(missing)]).toEqual(Array(5).fill(NONE));
     }
   });
   it("signs changes in both directions", () => {
@@ -17,6 +18,7 @@ describe("format", () => {
   });
   it("shortens axis labels only when they are long", () => {
     expect([axis(5000), axis(35000), axis(-0.25)]).toEqual(["5,000", "35K", "−0.25"]);
+    expect([euroAxis(70000), euroAxis(-0.25)]).toEqual(["€70K", "−€0.25"]);
   });
   it("has no relative change without a base", () => {
     expect(relative("110", "100")).toBeCloseTo(0.1);

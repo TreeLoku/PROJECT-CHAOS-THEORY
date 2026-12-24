@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from ..ledger.service import Ledger, Line
 from ..models import (
     Agent,
+    Brand,
     Ceo,
     Company,
     Customer,
@@ -52,14 +53,19 @@ def create_world(session: Session, *, name: str = "Novara", seed: int, populatio
         for key, label, price in catalog.RESOURCES
     }
     session.add_all([*regions.values(), *resources.values()])
-    session.add_all(
+    markets = [
         Market(
             world_id=wid, key=key, name=label, description=text, budget_weight=weight, reference_price=Decimal(price),
             recipe=recipe, labour_hours=labour, elasticity=elasticity, quality_weight=quality, perishable=perishable,
         )
         for key, label, text, weight, price, recipe, labour, elasticity, quality, perishable in catalog.MARKETS
-    )
+    ]
+    session.add_all(markets)
     session.flush()
+    session.add_all(
+        Brand(world_id=wid, market_id=market.id, name=label, price_factor=factor, popularity=popularity)
+        for market in markets for label, factor, popularity in catalog.BRANDS[market.key]
+    )
 
     institutions = {
         kind: Entity(world_id=wid, kind=kind, name=label)
@@ -105,7 +111,7 @@ def create_world(session: Session, *, name: str = "Novara", seed: int, populatio
         Event(
             world_id=wid, tick=0, day=1, kind="genesis", category="world", major=True,
             title="The Republic of Novara opens its free market",
-            description=f"Twelve founders each receive {STARTING_CAPITAL:,.0f} NCR in capital. What they build with it is up to them.",
+            description=f"Twelve founders each receive €{STARTING_CAPITAL:,.0f} in capital. What they build with it is up to them.",
             data={"capital_per_company": str(STARTING_CAPITAL), "companies": len(companies), "population": population},
         )
     )

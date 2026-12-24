@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0: euros and real companies
+
+**Changed**
+* All money is in euros.
+* Real companies are the established brands and the suppliers, clearly marked as a backdrop. The twelve CEOs and their
+  companies stay invented.
+* The dashboard says on every page that Novara is a simulation.
+
+**Fixed**
+* Economy products could lose a unit to rounding although the materials were bought.
+
 ## 0.1.0: the first world
 
 **Added**

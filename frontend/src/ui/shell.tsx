@@ -186,6 +186,9 @@ export function Shell() {
         </ul>
       </nav>
       <div className="flex min-w-0 flex-1 flex-col">
+        <p role="note" className="border-b border-line px-4 py-1.5 text-sm text-muted md:px-6">
+          Novara is a simulation. Names of real companies are only a backdrop: those companies are not involved, and all prices, sales, news and events are made up.
+        </p>
         {status.data && !missing && <TopBar status={status.data} />}
         {status.data && !missing && <Notices status={status.data} />}
         {status.data && !missing && <Outdated />}

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { ApiError, type Schema } from "../api/client.ts";
 import { useApi, useFeed } from "../api/hooks.ts";
-import { NONE, count, decimal, hour, ncr, percent, price, relative, words } from "../lib/format.ts";
+import { NONE, count, decimal, hour, euros, percent, price, relative, words } from "../lib/format.ts";
 import { CeoLink, Change, Choice, CompanyLink, Meter, RangeChoice, Signed, Status, TextLink } from "../ui/bits.tsx";
 import { SERIES, Shares, TimeChart } from "../ui/charts.tsx";
 import { EventList } from "../ui/history.tsx";
@@ -44,13 +44,13 @@ function Headline({ company: c }: { company: Detail }) {
   const last = week.data?.days.at(-1);
   const span = first && last ? last.day - first.day : 0;
   const allTime = [
-    { label: "Revenue, all time", value: ncr(c.revenue_total), detail: "NCR" },
-    { label: "Profit, all time", value: <Signed value={c.profit_total}>{ncr(c.profit_total)}</Signed>, detail: "NCR" },
+    { label: "Revenue, all time", value: euros(c.revenue_total) },
+    { label: "Profit, all time", value: <Signed value={c.profit_total}>{euros(c.profit_total)}</Signed> },
   ];
   const running = [
-    { label: "Cash", value: ncr(c.cash), detail: "NCR" },
-    { label: "Revenue, 7 days", value: ncr(c.revenue_7d), detail: `${ncr(c.revenue_total)} all time` },
-    { label: "Profit, 7 days", value: <Signed value={c.profit_7d}>{ncr(c.profit_7d)}</Signed>, detail: `${ncr(c.profit_total)} all time` },
+    { label: "Cash", value: euros(c.cash) },
+    { label: "Revenue, 7 days", value: euros(c.revenue_7d), detail: `${euros(c.revenue_total)} all time` },
+    { label: "Profit, 7 days", value: <Signed value={c.profit_7d}>{euros(c.profit_7d)}</Signed>, detail: `${euros(c.profit_total)} all time` },
     { label: "Market share", value: percent(c.market_share), detail: "of the markets it sells in" },
     { label: "Staff", value: count(c.headcount) },
     { label: "Products on sale", value: count(c.active_products), detail: `${count(c.units_sold)} units sold` },
@@ -65,8 +65,8 @@ function Headline({ company: c }: { company: Detail }) {
           </>
         ) : (
           <>
-            <p className="narrow text-sm text-muted">Valuation, NCR</p>
-            <p className="wide text-2xl font-semibold">{ncr(c.valuation)}</p>
+            <p className="narrow text-sm text-muted">Valuation</p>
+            <p className="wide text-2xl font-semibold">{euros(c.valuation)}</p>
             {first && last && span > 0 && (
               <p className="narrow text-sm text-muted">
                 <Change value={relative(last.valuation, first.valuation)} /> in {span} {span === 1 ? "day" : "days"}
@@ -150,17 +150,17 @@ function Performance({ company, days, setDays }: { company: Detail } & Range) {
   return (
     <>
       <Panes columns="xl:grid-cols-[1fr_26rem]">
-        <Chart title="Valuation" note="NCR at the end of each day" days={rows} actions={range} height={290} format={ncr}
+        <Chart title="Valuation" note="At the end of each day" days={rows} actions={range} height={290} format={euros}
           series={[{ name: "Valuation", value: (d) => Number(d.valuation) }]} />
         <Profile company={company} />
       </Panes>
       <Panes columns="lg:grid-cols-2 2xl:grid-cols-3">
-        <Chart title="Revenue and net profit" note="NCR per day" days={rows} format={ncr} zero
+        <Chart title="Revenue and net profit" note="Per day" days={rows} format={euros} zero
           series={[{ name: "Revenue", value: (d) => Number(d.revenue) }, { name: "Net profit", value: (d) => Number(d.net_profit) }]} />
-        <Chart title="Cash" note="NCR at the end of each day" days={rows} format={ncr} zero
+        <Chart title="Cash" note="At the end of each day" days={rows} format={euros} zero
           series={[{ name: "Cash", value: (d) => Number(d.cash) }]} />
         <div className="grid min-w-0 bg-ground lg:max-2xl:col-span-2">
-          <Chart title="Market share" note="Share of all spending, incumbents included, in the markets where it sold that day" days={rows}
+          <Chart title="Market share" note="Share of all spending, established brands included, in the markets where it sold that day" days={rows}
             format={percent} axisFormat={(v) => `${Number((v * 100).toFixed(1))}%`} zero series={[{ name: "Market share", value: (d) => d.market_share }]} />
         </div>
       </Panes>
@@ -181,7 +181,7 @@ function Statement({ label, columns, lines }: { label: string; columns: string[]
     <table aria-label={label} className="w-full border-collapse">
       <thead>
         <tr className="narrow border-b border-line-strong text-right text-sm text-muted">
-          <th scope="col" className="pb-1.5 text-left">NCR</th>
+          <th scope="col" className="pb-1.5 text-left"><span className="sr-only">Item</span></th>
           {columns.map((column, i) => <th key={i} scope="col" className="pb-1.5 pl-4 align-bottom">{column}</th>)}
         </tr>
       </thead>
@@ -236,8 +236,8 @@ const BALANCE: [string, MoneyField, total?: boolean][] = [
 
 const LOANS: Column<Schema<"LoanOut">>[] = [
   { header: "Taken on", cell: (l) => `Day ${l.start_day}` },
-  { header: "Borrowed, NCR", cell: (l) => ncr(l.principal), numeric: true },
-  { header: "Still owed, NCR", cell: (l) => ncr(l.outstanding), numeric: true },
+  { header: "Borrowed", cell: (l) => euros(l.principal), numeric: true },
+  { header: "Still owed", cell: (l) => euros(l.outstanding), numeric: true },
   { header: "Interest per day", cell: (l) => percent(Number(l.daily_rate), 2), numeric: true },
   { header: "Term, days", cell: (l) => count(l.term_days), numeric: true },
   { header: "Missed payments", cell: (l) => count(l.missed_payments), numeric: true },
@@ -250,7 +250,7 @@ function Costs({ days }: { days: Day[] }) {
   const total = costs.reduce((sum, c) => sum + c.value, 0);
   if (total === 0) return <Empty>No costs in this period.</Empty>;
   return (
-    <Shares label="Costs by type" items={costs.map((c) => ({ key: c.label, name: `${c.label}, ${ncr(c.value)} NCR`, share: c.value / total }))} />
+    <Shares label="Costs by type" items={costs.map((c) => ({ key: c.label, name: `${c.label}, ${euros(c.value)}`, share: c.value / total }))} />
   );
 }
 
@@ -323,12 +323,12 @@ const WITHDRAWN = [OWN_PRODUCT, ...OFFER.filter((c) => c.header !== "Sold today"
 function MarketShares({ company }: { company: Detail }) {
   const markets = useApi<Schema<"MarketOut">[]>("day", "/economy/markets");
   return (
-    <Pane title="Share per market" note="Of what companies sold in the last 7 days, incumbents left out">
+    <Pane title="Share per market" note="Of what companies sold in the last 7 days, established brands left out">
       <Loaded query={markets}>
         {(all) => {
           const items = all.flatMap((m) => {
             const own = m.shares.find((s) => s.company.id === company.id);
-            return own ? [{ key: m.id, name: <TextLink to={marketPath(m.key)}>{m.name}</TextLink>, share: own.share, detail: `${ncr(own.revenue)} NCR from ${count(own.units)} units` }] : [];
+            return own ? [{ key: m.id, name: <TextLink to={marketPath(m.key)}>{m.name}</TextLink>, share: own.share, detail: `${euros(own.revenue)} from ${count(own.units)} units` }] : [];
           });
           return items.length > 0 ? <Shares label="Share per market" items={items.sort((a, b) => b.share - a.share)} /> : <Empty>It sold nothing in the last 7 days.</Empty>;
         }}
@@ -372,14 +372,14 @@ const ROLES: Column<Role>[] = [
   { header: "Role", cell: (r) => r.role },
   { header: "People", cell: (r) => count(r.people.length), numeric: true },
   { header: "Average skill", cell: (r) => decimal(average(r.people, (e) => e.skill), 0), numeric: true },
-  { header: "Wages per day, NCR", cell: (r) => price(r.people.reduce((sum, e) => sum + Number(e.salary), 0)), numeric: true },
+  { header: "Wages per day", cell: (r) => price(r.people.reduce((sum, e) => sum + Number(e.salary), 0)), numeric: true },
 ];
 const PEOPLE: Column<Employee>[] = [
   { header: "Name", cell: (e) => e.name, sort: (e) => e.name, className: "min-w-28" },
   { header: "Role", cell: roleOf, sort: roleOf },
   { header: "Skill, 0 to 100", cell: (e) => <Meter label="Skill" value={e.skill} />, sort: (e) => e.skill, numeric: true, className: "min-w-28" },
   { header: "Productivity", cell: (e) => percent(e.productivity, 0), sort: (e) => e.productivity, numeric: true },
-  { header: "Wage per day, NCR", cell: (e) => price(e.salary), sort: (e) => Number(e.salary), numeric: true, className: "min-w-28" },
+  { header: "Wage per day", cell: (e) => price(e.salary), sort: (e) => Number(e.salary), numeric: true, className: "min-w-28" },
   { header: "Hired", cell: (e) => (e.hired_day === null ? NONE : `Day ${e.hired_day}`), sort: (e) => e.hired_day, numeric: true, className: "min-w-20" },
 ];
 
@@ -392,7 +392,7 @@ function Staff({ company }: { company: Detail }) {
     <>
       <Pane title="Staff by role" flush><Table label="Staff by role" rows={roles} columns={ROLES} rowKey={(r) => r.role} /></Pane>
       <Pane title="People" flush>
-        <Table label="People" rows={employees.data} columns={PEOPLE} rowKey={(e) => e.id} initialSort={{ header: "Wage per day, NCR", descending: true }} />
+        <Table label="People" rows={employees.data} columns={PEOPLE} rowKey={(e) => e.id} initialSort={{ header: "Wage per day", descending: true }} />
       </Pane>
     </>
   );
@@ -403,7 +403,7 @@ const PREMISES: Column<Schema<"PropertyOut">>[] = [
   { header: "Type", cell: (p) => words(p.kind) },
   { header: "Region", cell: (p) => p.region, className: "min-w-32" },
   { header: "Workplaces", cell: (p) => (p.capacity > 0 ? count(p.capacity) : "None"), numeric: true },
-  { header: "Rent per day, NCR", cell: (p) => price(p.daily_rent), numeric: true, className: "min-w-28" },
+  { header: "Rent per day", cell: (p) => price(p.daily_rent), numeric: true, className: "min-w-28" },
   { header: "Since", cell: (p) => (p.leased_day === null ? NONE : `Day ${p.leased_day}`), numeric: true, className: "min-w-20" },
 ];
 const CONTRACTS: Column<Schema<"ContractOut">>[] = [
@@ -431,7 +431,7 @@ function Operations({ company: c }: { company: Detail }) {
         </Pane>
         <Pane title="Materials in stock">
           {c.materials.length > 0
-            ? <Facts items={c.materials.map((m) => [m.resource, `${count(m.quantity)} units, cost ${ncr(m.total_cost)} NCR`])} />
+            ? <Facts items={c.materials.map((m) => [m.resource, `${count(m.quantity)} units, cost ${euros(m.total_cost)}`])} />
             : <Empty>No raw materials in stock.</Empty>}
         </Pane>
       </Panes>
@@ -459,9 +459,9 @@ const DEALS: Column<Schema<"InvestmentOut">>[] = [
   { header: "Investor", cell: (i) => <CompanyLink company={i.investor} />, className: "min-w-36" },
   { header: "In", cell: (i) => <CompanyLink company={i.target} />, className: "min-w-36" },
   { header: "Type", cell: (i) => words(i.kind) },
-  { header: "Paid, NCR", cell: (i) => ncr(i.amount), numeric: true, className: "min-w-20" },
+  { header: "Paid", cell: (i) => euros(i.amount), numeric: true, className: "min-w-20" },
   { header: "Shares", cell: (i) => count(i.shares), numeric: true },
-  { header: "Book value, NCR", cell: (i) => ncr(i.book_value), numeric: true, className: "min-w-28" },
+  { header: "Book value", cell: (i) => euros(i.book_value), numeric: true, className: "min-w-28" },
 ];
 const PARTNERSHIPS: Column<Schema<"PartnershipOut">>[] = [
   { header: "Partner", cell: (p) => <CompanyLink company={p.partner} /> },
@@ -528,7 +528,7 @@ function paymentColumns(company: Detail): Column<Payment>[] {
     },
     { header: "Paid by", cell: (t) => side(t.payer, t.payer_kind, t.payee_kind), className: "min-w-28" },
     { header: "Paid to", cell: (t) => side(t.payee, t.payee_kind, t.payer_kind), className: "min-w-28" },
-    { header: "Amount, NCR", cell: (t) => price(t.amount), numeric: true },
+    { header: "Amount", cell: (t) => price(t.amount), numeric: true },
   ];
 }
 
@@ -585,7 +585,7 @@ function Profiled({ company }: { company: Detail }) {
       <Page title={company.name} note={<Introduction company={company} />}>
         <Panes>
           <Pane>
-            <Empty>{company.ceo.name} has not founded this business yet. It has {ncr(company.cash)} NCR to start with. Figures appear here once it opens.</Empty>
+            <Empty>{company.ceo.name} has not founded this business yet. It has {euros(company.cash)} to start with. Figures appear here once it opens.</Empty>
           </Pane>
         </Panes>
       </Page>

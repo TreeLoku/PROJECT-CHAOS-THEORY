@@ -5,7 +5,7 @@ from typing import Any
 from sqlalchemy import CheckConstraint, ForeignKey, Index, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from .base import Base, fk, long, ncr, pk, short
+from .base import Base, euro, fk, long, pk, short
 
 
 class Company(Base):
@@ -33,10 +33,10 @@ class Company(Base):
     awareness: Mapped[float] = mapped_column(default=5.0)
     satisfaction: Mapped[float] = mapped_column(default=50.0)
     innovation: Mapped[float] = mapped_column(default=0.0)
-    valuation: Mapped[ncr]
+    valuation: Mapped[euro]
     shares_outstanding: Mapped[int] = mapped_column(default=10_000)
     days_in_arrears: Mapped[int] = mapped_column(default=0)
-    tax_loss_carryforward: Mapped[ncr]
+    tax_loss_carryforward: Mapped[euro]
     founded_day: Mapped[int | None]
     closed_day: Mapped[int | None]
     acquired_by_company_id: Mapped[int | None] = fk("companies.id", nullable=True)
@@ -67,7 +67,7 @@ class Product(Base):
     name: Mapped[short]
     description: Mapped[long]
     tier: Mapped[short]  # economy | standard | premium
-    price: Mapped[ncr]
+    price: Mapped[euro]
     quality: Mapped[float]
     status: Mapped[short] = mapped_column(default="active")
     production_target: Mapped[int] = mapped_column(default=0)
@@ -97,7 +97,7 @@ class Inventory(Base):
     product_id: Mapped[int | None] = fk("products.id", nullable=True, index=False)
     resource_id: Mapped[int | None] = fk("resources.id", nullable=True, index=False)
     quantity: Mapped[int] = mapped_column(default=0)
-    total_cost: Mapped[ncr]
+    total_cost: Mapped[euro]
 
 
 class Customer(Base):
@@ -115,7 +115,7 @@ class Customer(Base):
     brand_loyalty: Mapped[dict[str, Any]] = mapped_column(default=dict)  # company id -> 0..1
     satisfaction: Mapped[float] = mapped_column(default=50.0)
     shopping_hour: Mapped[int] = mapped_column(index=True)
-    budget_today: Mapped[ncr]
+    budget_today: Mapped[euro]
 
 
 class Employee(Base):
@@ -131,13 +131,13 @@ class Employee(Base):
     name: Mapped[short]
     skill: Mapped[float]
     productivity: Mapped[float]
-    salary_expectation: Mapped[ncr]
+    salary_expectation: Mapped[euro]
     status: Mapped[short] = mapped_column(default="unemployed")
     employer: Mapped[str | None]  # company | general | government
     company_id: Mapped[int | None] = fk("companies.id", nullable=True)
     role: Mapped[str | None]
-    salary: Mapped[ncr]
-    unpaid_wages: Mapped[ncr]
+    salary: Mapped[euro]
+    unpaid_wages: Mapped[euro]
     hired_day: Mapped[int | None]
 
 
@@ -154,7 +154,7 @@ class Proposal(Base):
     kind: Mapped[short]  # partnership | investment | acquisition
     from_company_id: Mapped[int] = fk("companies.id")
     to_company_id: Mapped[int] = fk("companies.id")
-    amount: Mapped[ncr]
+    amount: Mapped[euro]
     terms: Mapped[dict[str, Any]] = mapped_column(default=dict)
     message: Mapped[long]
     day: Mapped[int]

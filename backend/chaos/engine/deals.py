@@ -67,7 +67,7 @@ def propose_investment(ctx: Context, company: Company, act: a.ProposeInvestment)
     if ctx.cash(company) < act.amount:
         raise short_of_cash(act.amount, ctx.cash(company))
     if act.amount < 100:
-        raise Refused("an investment must be at least 100 NCR")
+        raise Refused("an investment must be at least €100")
     return _propose(ctx, company, other, "investment", act.amount, act.message)
 
 
@@ -148,9 +148,9 @@ def _invest(ctx: Context, investor: Company, target: Company, offer: Proposal) -
     ctx.session.flush()
     ctx.adjust_trust(investor.id, target.id, 10)
     ctx.event("investment", "deal", f"{investor.name} buys into {target.name}",
-              f"It pays {amount:,.0f} NCR and now owns {owned_after:.1%}.", major=True, company=investor, other=target,
+              f"It pays €{amount:,.0f} and now owns {owned_after:.1%}.", major=True, company=investor, other=target,
               amount=str(amount), stake=str(round(owned_after, 4)))
-    return f"{investor.name} invested {amount:,.2f}"
+    return f"{investor.name} invested €{amount:,.2f}"
 
 
 def holding(ctx: Context, target: Company, holder_entity: int) -> Shareholder | None:
@@ -256,10 +256,10 @@ def _acquire(ctx: Context, buyer: Company, target: Company, offer: Proposal) -> 
         )
     )
     ctx.session.flush()
-    ctx.event("acquisition", "deal", f"{buyer.name} acquires {target.name} for {price:,.0f} NCR",
+    ctx.event("acquisition", "deal", f"{buyer.name} acquires {target.name} for €{price:,.0f}",
               f"{ctx.ceos[target.ceo_id].name} hands over the keys. Products, staff and debts move to {buyer.name}.",
               major=True, company=buyer, other=target, amount=str(price))
-    return f"sold to {buyer.name} for {price:,.2f}"
+    return f"sold to {buyer.name} for €{price:,.2f}"
 
 
 def _merge_books(ctx: Context, buyer: Company, target: Company) -> None:

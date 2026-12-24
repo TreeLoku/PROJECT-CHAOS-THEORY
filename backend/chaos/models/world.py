@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy import CheckConstraint, DateTime, Numeric, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from .base import Base, fk, long, ncr, pk, short, ts
+from .base import Base, euro, fk, long, pk, short, ts
 
 
 class World(Base):
@@ -24,7 +24,7 @@ class World(Base):
     speed: Mapped[float] = mapped_column(default=1.0)  # virtual hours per real minute
     next_tick_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     step_requests: Mapped[int] = mapped_column(default=0)
-    money_supply: Mapped[ncr]
+    money_supply: Mapped[euro]
     sales_tax_rate: Mapped[Decimal] = mapped_column(Numeric(6, 4), default=Decimal("0.08"))
     corporate_tax_rate: Mapped[Decimal] = mapped_column(Numeric(6, 4), default=Decimal("0.20"))
     base_interest_rate: Mapped[Decimal] = mapped_column(Numeric(8, 6), default=Decimal("0.0006"))  # per day
@@ -76,7 +76,7 @@ class Property(Base):
     name: Mapped[short]
     kind: Mapped[short]  # studio | workshop | factory | outlet
     capacity: Mapped[int]
-    daily_rent: Mapped[ncr]
+    daily_rent: Mapped[euro]
     tenant_company_id: Mapped[int | None] = fk("companies.id", nullable=True)
     leased_day: Mapped[int | None]
 
@@ -88,8 +88,8 @@ class Resource(Base):
     world_id: Mapped[int] = fk("worlds.id")
     key: Mapped[short]
     name: Mapped[short]
-    base_price: Mapped[ncr]
-    price: Mapped[ncr]
+    base_price: Mapped[euro]
+    price: Mapped[euro]
     demand_ema: Mapped[float] = mapped_column(default=0.0)
 
 
@@ -130,7 +130,7 @@ class Market(Base):
     name: Mapped[short]
     description: Mapped[long]
     budget_weight: Mapped[float]
-    reference_price: Mapped[ncr]
+    reference_price: Mapped[euro]
     recipe: Mapped[dict[str, Any]]  # resource key -> units of material per unit of product
     labour_hours: Mapped[float]
     elasticity: Mapped[float]
@@ -142,6 +142,34 @@ class Market(Base):
     opened_by_company_id: Mapped[int | None] = fk("companies.id", nullable=True)
 
 
+class Brand(Base):
+    """An established competitor in one market: a real name with made-up prices and sales.
+
+    Brands hold no money of their own (the incumbents do), so they never appear in a bankruptcy, a deal or an event."""
+
+    __tablename__ = "brands"
+    __table_args__ = (UniqueConstraint("market_id", "name"),)
+    id: Mapped[pk]
+    world_id: Mapped[int] = fk("worlds.id")
+    market_id: Mapped[int] = fk("markets.id")
+    name: Mapped[short]
+    price_factor: Mapped[float]  # shelf price relative to the market's reference price
+    popularity: Mapped[float]  # weight among the brands of one market
+
+
+class BrandDay(Base):
+    """What households bought from one brand on one day."""
+
+    __tablename__ = "brand_days"
+    __table_args__ = (UniqueConstraint("brand_id", "day"),)
+    id: Mapped[pk]
+    world_id: Mapped[int] = fk("worlds.id")
+    brand_id: Mapped[int] = fk("brands.id")
+    day: Mapped[int]
+    units_sold: Mapped[int]
+    revenue: Mapped[euro]
+
+
 class MarketPrice(Base):
     """Daily market history. Sales figures are aggregated from `transactions`, never reported by agents."""
 
@@ -151,10 +179,10 @@ class MarketPrice(Base):
     world_id: Mapped[int] = fk("worlds.id")
     market_id: Mapped[int] = fk("markets.id")
     day: Mapped[int]
-    average_price: Mapped[ncr]
+    average_price: Mapped[euro]
     units_sold: Mapped[int]
-    company_revenue: Mapped[ncr]
-    incumbent_revenue: Mapped[ncr]
+    company_revenue: Mapped[euro]
+    incumbent_revenue: Mapped[euro]
     products_offered: Mapped[int]
     demand_index: Mapped[float]
     concentration: Mapped[float]  # Herfindahl index over company sales, 0..1

@@ -7,7 +7,7 @@ PostgreSQL 17. The schema is defined by the models in `backend/chaos/models` and
 
 | Group | Tables |
 |---|---|
-| World | `worlds`, `regions`, `markets`, `market_prices`, `resources`, `suppliers`, `supplier_contracts`, `properties` |
+| World | `worlds`, `regions`, `markets`, `market_prices`, `resources`, `brands`, `brand_days`, `suppliers`, `supplier_contracts`, `properties` |
 | Money | `entities`, `bank_accounts`, `ledger_accounts`, `journal_entries`, `journal_lines`, `journal_lines_archive`, `ledger_checkpoints`, `transactions`, `loans`, `company_finances` |
 | Business | `companies`, `ceos`, `company_regions`, `products`, `inventory`, `employees`, `customers`, `shareholders`, `investments`, `partnerships`, `proposals`, `relationships` |
 | Agents | `agents`, `company_reports`, `agent_decisions`, `decision_actions`, `agent_memories`, `ai_calls` |

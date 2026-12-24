@@ -4,10 +4,12 @@ from collections import defaultdict
 from decimal import Decimal
 
 from fastapi import APIRouter
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 
 from ...models import (
     BankAccount,
+    Brand,
+    BrandDay,
     Company,
     EconomySnapshot,
     Employee,
@@ -17,9 +19,10 @@ from ...models import (
     Resource,
     Transaction,
 )
-from ...money import ZERO
+from ...money import ZERO, money
 from ..deps import Days, Db, LiveWorld, by_id, company_refs, counts, last_closed_day, sampling
 from ..schemas import (
+    BrandOut,
     EconomyHistory,
     EconomyOverview,
     MarketDay,
@@ -119,6 +122,16 @@ def get_markets(session: Db, world: LiveWorld) -> list[MarketOut]:
         .order_by(func.sum(Transaction.amount).desc())
     ):
         sales[market_id].append((company_id, revenue, int(units)))
+    brands: dict[int, list[tuple[Brand, int, Decimal]]] = defaultdict(list)
+    revenue_7d = func.coalesce(func.sum(BrandDay.revenue), ZERO)
+    for brand, units, revenue in session.execute(
+        select(Brand, func.coalesce(func.sum(BrandDay.units_sold), 0), revenue_7d)
+        .outerjoin(BrandDay, and_(BrandDay.brand_id == Brand.id, BrandDay.day.between(last - 6, last)))
+        .where(Brand.world_id == world.id)
+        .group_by(Brand.id)
+        .order_by(revenue_7d.desc(), Brand.id)
+    ):
+        brands[brand.market_id].append((brand, int(units), revenue))
     products = counts(
         session.execute(
             select(Product.market_id, func.count())
@@ -133,6 +146,8 @@ def get_markets(session: Db, world: LiveWorld) -> list[MarketOut]:
         total = sum((revenue for _, revenue, _ in sales[m.id]), ZERO)
         opener = openers.get(m.opened_by_company_id)
         days = history[m.id]
+        established = sum((d.incumbent_revenue for d in days if d.day > last - 7), ZERO)
+        named = sum((revenue for _, _, revenue in brands[m.id]), ZERO)
         result.append(
             MarketOut(
                 id=m.id, key=m.key, name=m.name, description=m.description, reference_price=m.reference_price,
@@ -143,6 +158,14 @@ def get_markets(session: Db, world: LiveWorld) -> list[MarketOut]:
                     MarketShareOut(company=refs[c], revenue=revenue, units=units, share=float(revenue / total))
                     for c, revenue, units in sales[m.id]
                 ],
+                brands=[
+                    BrandOut(
+                        id=b.id, name=b.name, units=units, revenue=revenue,
+                        price=money(float(m.reference_price) * world.price_level * b.price_factor),
+                    )
+                    for b, units, revenue in brands[m.id]
+                ],
+                other_brands_revenue=established - named,
             )
         )
     return result

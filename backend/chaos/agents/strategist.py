@@ -15,7 +15,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from ..rng import rng_for
-from .brief import Brief, PastAction
+from .brief import Brief, PastAction, euros
 from .schemas import MAX_ACTIONS
 from .styles import NEW_MARKETS, PRODUCT_NAMES, TIER_WORDS, style_of
 
@@ -35,7 +35,7 @@ def num(value: Any, default: float = 0.0) -> float:
     return result if math.isfinite(result) else default
 
 
-def ncr(value: float) -> str:
+def payable(value: float) -> str:
     return f"{max(value, 0.01):.2f}"
 
 
@@ -196,7 +196,7 @@ class Strategist:
         budget = 150 + 900 * self.style.marketing * (0.5 + self.tendency("marketing_intensity"))
         if self.spend(budget):
             self.add(80, "launch_marketing", "Nobody knows us yet, so we introduce ourselves.", "growth",
-                     amount=ncr(budget), message=self._slogan(market))
+                     amount=payable(budget), message=self._slogan(market))
 
     # --- products --------------------------------------------------------------------------------------------
 
@@ -238,9 +238,9 @@ class Strategist:
         label = m["name"].lower()
         self.add(
             priority, "create_product",
-            f"A {tier} {label} product at {price:.2f} NCR should earn about {self.hourly_margin(m, tier, price):.0f} NCR per hour of work.",
+            f"A {tier} {label} product at {euros(price, 2)} should earn about {euros(self.hourly_margin(m, tier, price))} per hour of work.",
             "launch_product", name=self._product_name(market, tier), description=f"{tier.capitalize()} {label} from {self.who.name}.",
-            market=market, tier=tier, target_price=ncr(price), units_per_day=units,
+            market=market, tier=tier, target_price=payable(price), units_per_day=units,
         )
         return True
 
@@ -302,14 +302,14 @@ class Strategist:
             elif unmet > 0.2 * (sold + 1) and price < 1.45 * fair:
                 target, why = price * (1.02 + 0.05 * (1 - aggression)), f"{p['name']} sells out, so it can carry a higher price."
             elif s.undercut and cheapest and 0.75 * price < cheapest < price:
-                target, why = cheapest * 0.98, f"A rival sells {m['name'].lower()} for {cheapest:.2f} NCR. We go lower."
+                target, why = cheapest * 0.98, f"A rival sells {m['name'].lower()} for {euros(cheapest, 2)}. We go lower."
             elif (cover > 3 and stock > 3) or (m.get("perishable") and made >= 4 and sold < 0.55 * made):
-                target, why = price * (0.97 - 0.05 * aggression), f"{p['name']} is not moving fast enough at {price:.2f} NCR."
+                target, why = price * (0.97 - 0.05 * aggression), f"{p['name']} is not moving fast enough at {euros(price, 2)}."
             elif price > 1.5 * fair or price < 0.72 * fair:
                 target, why = (price + fair * s.price) / 2, f"{p['name']} has drifted away from the market."
             target = max(target, floor)
             if why and abs(target / price - 1) >= 0.01:
-                self.add(50 + 20 * abs(target / price - 1), "set_price", why, "pricing", product_id=p["id"], price=ncr(target))
+                self.add(50 + 20 * abs(target / price - 1), "set_price", why, "pricing", product_id=p["id"], price=payable(target))
 
     def _plan_production(self) -> None:
         for p in self.products:
@@ -353,8 +353,8 @@ class Strategist:
                 count = max(self._lease_for(headcount + count - capacity, count), min(count, capacity - headcount))
             if count > 0:
                 self.wallet -= count * (salary * 7 + fee)
-                self.add(65, "hire", f"We are short of {deficit:.0f} hours a day, and an hour of work earns about {best:.0f} NCR.", "growth",
-                         role="production", count=min(count, 25), daily_salary=ncr(salary))
+                self.add(65, "hire", f"We are short of {deficit:.0f} hours a day, and an hour of work earns about {euros(best)}.", "growth",
+                         role="production", count=min(count, 25), daily_salary=payable(salary))
         elif production and available - needed > 1.25 * SHIFT and not self.recent("hire", 4):
             count = max(1, int((available - needed) / SHIFT * 0.6))
             self.add(58, "dismiss", f"{available - needed:.0f} paid hours a day have no work.", "efficiency",
@@ -415,7 +415,7 @@ class Strategist:
             budget *= 0.25
         if budget >= 25 and self.spend(budget):
             self.add(45, "launch_marketing", f"Only {awareness:.0f} in 100 people know us. We want {goal:.0f}.", "growth",
-                     amount=ncr(budget), message=self._slogan(self.company.get("focus_market") or ""))
+                     amount=payable(budget), message=self._slogan(self.company.get("focus_market") or ""))
 
     def _plan_research(self) -> None:
         intensity = self.style.research * (0.4 + 1.2 * self.tendency("quality_focus"))
@@ -429,7 +429,7 @@ class Strategist:
         budget = max(0.3 * intensity * max(self._gross_profit(), 0) * 3, 0.035 * intensity * max(self.wallet, 0))
         if budget >= 40 and self.spend(budget):
             self.add(38 + 10 * self.style.research, "invest_research", f"{product['name']} can be better than {num(product['quality']):.0f} out of 100.",
-                     "growth", product_id=product["id"], amount=ncr(budget))
+                     "growth", product_id=product["id"], amount=payable(budget))
 
     def _plan_expansion(self) -> None:
         here = set(self.company.get("regions", []))
@@ -494,7 +494,7 @@ class Strategist:
                 quantity = round(volume * 6)
                 if self.spend(quantity * price * 1.05):
                     self.add(35, "buy_materials", f"{r['name']} is cheap this week, so we stock up.", "efficiency",
-                             resource=r["key"], quantity=quantity, max_unit_price=ncr(price * 1.1))
+                             resource=r["key"], quantity=quantity, max_unit_price=payable(price * 1.1))
                 break
 
     # --- money -----------------------------------------------------------------------------------------------
@@ -512,7 +512,7 @@ class Strategist:
         if limit >= 200 and self.style.debt and (self.tendency("debt_appetite") > 0.35 or viable) and not self.recent("take_loan", 4):
             amount = min(limit * (0.4 + 0.5 * self.tendency("debt_appetite")), 15 * self.fixed + self.dues)
             self.add(90, "take_loan", f"{max(runway, 0):.0f} days of cash are left. A loan buys time to repair the business.", "crisis_response",
-                     amount=ncr(amount), term_days=45)
+                     amount=payable(amount), term_days=45)
         for role in ("research", "sales", "operations", "production"):
             count = int(self.staff.get(role, {}).get("count", 0))
             if not count or (role == "production" and viable):
@@ -529,7 +529,7 @@ class Strategist:
             comfort = 1.2 + 2.5 * self.tendency("debt_appetite")
             loan = loans[0]
             if self.wallet > comfort * num(loan["outstanding"]) and self.spend(num(loan["outstanding"])):
-                self.add(37, "repay_loan", "We can afford to be free of this loan.", "finance", loan_id=loan["id"], amount=ncr(num(loan["outstanding"])))
+                self.add(37, "repay_loan", "We can afford to be free of this loan.", "finance", loan_id=loan["id"], amount=payable(num(loan["outstanding"])))
                 return
         limit = num(self.finance.get("credit_limit"))
         appetite = self.style.debt * (0.4 + 1.2 * self.tendency("debt_appetite"))
@@ -538,14 +538,14 @@ class Strategist:
                 and self.profit > 0 and not self.recent("take_loan", 7):
             amount = min(limit, limit * appetite * 0.7)
             self.wallet += amount * 0.8
-            self.add(68, "take_loan", "Demand is there. Borrowing gets us to it before the others.", "finance", amount=ncr(amount), term_days=60)
+            self.add(68, "take_loan", "Demand is there. Borrowing gets us to it before the others.", "finance", amount=payable(amount), term_days=60)
 
     def _plan_dividend(self) -> None:
         rich = 2.2 * self.reserve + 9000
         if self.style.dividend and self.healthy and self.profit > 0 and self.cash > rich and self.every(20, "dividend"):
             amount = min(self.wallet, self.style.dividend * self.profit * 14)
             if amount >= 100 and self.spend(amount):
-                self.add(30, "pay_dividend", "The reserve is full, so the owners are paid.", "finance", amount=ncr(amount))
+                self.add(30, "pay_dividend", "The reserve is full, so the owners are paid.", "finance", amount=payable(amount))
 
     # --- deals -----------------------------------------------------------------------------------------------
 
@@ -566,7 +566,7 @@ class Strategist:
             stake = amount / (value + amount)
             limit = 0.08 + 0.3 * deal + (0.25 if not self.healthy else 0.0) - 0.15 * self.style.dividend
             fine = stake <= limit and trust > 25
-            return fine, f"{sender} offers {amount:.0f} NCR for about {stake:.0%} of the company. {'We can use the capital' if fine else 'Too much of us for too little'}."
+            return fine, f"{sender} offers {euros(amount)} for about {stake:.0%} of the company. {'We can use the capital' if fine else 'Too much of us for too little'}."
         # A founder sells a healthy company only for far more than it is worth on paper.
         premium = 2.5 + 1.5 * self.who.competitiveness / 100
         if self.company["status"] == "distressed" or self.cash < 2 * self.fixed:
@@ -574,7 +574,7 @@ class Strategist:
         elif self.profit < 0 and self.cash < -25 * self.profit:  # the money runs out within a month
             premium = 1.3
         fine = amount >= premium * value
-        return fine, f"{sender} bids {amount:.0f} NCR for a company worth {value:.0f}. {'That is a price to accept' if fine else 'We are not for sale at that price'}."
+        return fine, f"{sender} bids {euros(amount)} for a company worth {euros(value)}. {'That is a price to accept' if fine else 'We are not for sale at that price'}."
 
     def _plan_deals(self) -> None:
         if not self.healthy or not self.products or not self.rivals:
@@ -592,7 +592,7 @@ class Strategist:
                 offer = num(weak["valuation"]) * ((0.8 if weak["status"] == "distressed" else 1.5) + 0.8 * deal)
                 if self.spend(offer):
                     self.add(52, "propose_acquisition", f"{weak['name']} would be worth more as part of us.", "deal",
-                             company_id=weak["id"], amount=ncr(offer), message="Join us while the offer stands.")
+                             company_id=weak["id"], amount=payable(offer), message="Join us while the offer stands.")
                     return
         if s.invest * (0.5 + deal) > 0.3 and self.wallet > 2500 and self.every(5, "stake"):
             targets = [c for c in live if c["status"] == "active" and num(c["valuation"]) > 0 and c["name"] not in rebuffed]
@@ -603,7 +603,7 @@ class Strategist:
                 amount = min(0.25 * self.wallet * (0.6 + deal), 0.2 * num(best["valuation"]))
                 if amount >= 200 and self.spend(amount):
                     self.add(44, "propose_investment", f"{best['name']} has a good name and room to grow. We want a share of it.", "deal",
-                             company_id=best["id"], amount=ncr(amount), message="We believe in what you are building.")
+                             company_id=best["id"], amount=payable(amount), message="We believe in what you are building.")
                     return
         cadence = 4 if s.partner > 0.7 else 13
         if s.partner > 0.15 and self.every(cadence, "ally") and len(self.brief.report.get("partnerships", [])) < 1 + round(3 * s.partner):
@@ -624,7 +624,7 @@ class Strategist:
         focus = max(self.products, key=lambda p: num(p.get("revenue_last_7_days")), default=None)
         if focus:
             label = self.markets.get(focus["market"], {}).get("name", focus["market"]).lower()
-            self.add(25, "set_strategy", f"We lost {-self.profit:.0f} NCR a day this week. {focus['name']} is where we rebuild.", "strategy_change",
+            self.add(25, "set_strategy", f"We lost {euros(-self.profit)} a day this week. {focus['name']} is where we rebuild.", "strategy_change",
                      strategy=f"Stop the losses first: concentrate on {label}, spend less and price for profit. Then return to the plan: {self.who.business_strategy}",
                      goals=["Return to a daily profit", self.who.ambition], focus_market=focus["market"])
 
@@ -670,8 +670,8 @@ class Strategist:
         return {
             "found_company": "The first customers within days.",
             "launch_product": "A new source of revenue within a week.",
-            "pricing": f"A better daily result than the current {self.profit:.0f} NCR.",
-            "growth": f"Daily revenue above the current {self.revenue:.0f} NCR.",
+            "pricing": f"A better daily result than the current {euros(self.profit)}.",
+            "growth": f"Daily revenue above the current {euros(self.revenue)}.",
             "efficiency": "The same sales at lower cost.",
             "finance": "A balance sheet that fits our plans.",
             "deal": "An agreement that makes both sides stronger.",

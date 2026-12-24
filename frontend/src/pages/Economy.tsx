@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Schema } from "../api/client.ts";
 import { useApi } from "../api/hooks.ts";
-import { change, count, decimal, ncr, percent, price, relative, weekly } from "../lib/format.ts";
+import { change, count, decimal, euros, percent, price, relative, weekly } from "../lib/format.ts";
 import { Change, Choice, CompanyLink, Meter, RangeChoice } from "../ui/bits.tsx";
 import { SERIES, Shares, TimeChart, type Point, type Series } from "../ui/charts.tsx";
 import { Empty, Facts, Figures, Loaded, Page, Pane, Panes } from "../ui/layout.tsx";
@@ -19,10 +19,10 @@ const points = (days: Snapshot[], read: (s: Snapshot) => Record<string, number |
 
 function Output({ latest, previous, days }: { latest: Snapshot | null; previous: Snapshot | null; days: Snapshot[] }) {
   return (
-    <Pane title="Economic output per day" note="Everything households spend, plus the wages the government pays. NCR.">
+    <Pane title="Economic output per day" note="Everything households spend, plus the wages the government pays.">
       {latest && (
         <p className="mb-2 flex flex-wrap items-baseline gap-x-3">
-          <span className="wide text-3xl leading-none font-semibold">{ncr(latest.gdp)}</span>
+          <span className="wide text-3xl leading-none font-semibold">{euros(latest.gdp)}</span>
           <span className="text-muted">
             on day {latest.day}
             {previous && <>, <Change value={relative(latest.gdp, previous.gdp)} /> on the day before</>}
@@ -32,8 +32,8 @@ function Output({ latest, previous, days }: { latest: Snapshot | null; previous:
       <TimeChart
         label="Economic output per day"
         data={points(days, (s) => ({ gdp: Number(s.gdp) }))}
-        series={[{ key: "gdp", name: "Output, NCR", color: SERIES[0] }]}
-        format={ncr}
+        series={[{ key: "gdp", name: "Output", color: SERIES[0] }]}
+        format={euros}
         height={250}
       />
     </Pane>
@@ -51,16 +51,16 @@ function Holders({ latest }: { latest: Snapshot | null }) {
   ];
   return (
     <Pane title="Who holds the money" note={`Cash at the close of day ${latest.day}`}>
-      <Shares label="Cash by holder" items={holders.map((h) => ({ key: h.name, name: `${h.name}, ${ncr(h.cash)} NCR`, share: h.cash / supply }))} />
+      <Shares label="Cash by holder" items={holders.map((h) => ({ key: h.name, name: `${h.name}, ${euros(h.cash)}`, share: h.cash / supply }))} />
       <div className="mt-5">
         <Facts
           items={[
-            ["Total supply, NCR", count(supply)],
-            ["Company loans outstanding, NCR", ncr(latest.outstanding_loans)],
+            ["Total supply", `€${count(supply)}`],
+            ["Company loans outstanding", euros(latest.outstanding_loans)],
           ]}
         />
       </div>
-      <p className="mt-3 text-sm text-muted">The total supply is constant. Everyone else means the incumbents, suppliers, founders and the Bank of Novara.</p>
+      <p className="mt-3 text-sm text-muted">The total supply is constant. Everyone else means the established brands, suppliers, founders and the Bank of Novara.</p>
     </Pane>
   );
 }
@@ -76,10 +76,10 @@ function Headline({ latest, previous }: { latest: Snapshot; previous: Snapshot |
         { label: "Inflation, 7 days", value: percent(weekly(latest.day, latest.inflation)), detail: <>price index {decimal(latest.price_index)}</> },
         { label: "Unemployment", value: percent(latest.unemployment), detail: "of all workers" },
         { label: "Consumer confidence", value: decimal(latest.confidence, 2), detail: before("confidence") },
-        { label: "Consumer spending, NCR", value: ncr(latest.consumer_spending), detail: before("consumer_spending") },
+        { label: "Consumer spending", value: euros(latest.consumer_spending), detail: before("consumer_spending") },
         { label: "Payments made", value: count(latest.transactions), detail: before("transactions") },
-        { label: "Average daily wage, NCR", value: price(latest.average_wage), detail: before("average_wage") },
-        { label: "Active companies", value: latest.active_companies, detail: <>{ncr(latest.company_revenue)} NCR in sales</> },
+        { label: "Average daily wage", value: price(latest.average_wage), detail: before("average_wage") },
+        { label: "Active companies", value: latest.active_companies, detail: <>{euros(latest.company_revenue)} in sales</> },
       ]}
     />
   );
@@ -102,11 +102,11 @@ interface Measure {
 }
 
 const MEASURES: Measure[] = [
-  { title: "Consumer spending", note: "NCR per day", read: (s) => Number(s.consumer_spending), format: ncr },
+  { title: "Consumer spending", note: "Per day", read: (s) => Number(s.consumer_spending), format: euros },
   { title: "Price index", note: "100 is the reference price of every market", read: (s) => s.price_index, format: (v) => decimal(v), reference: { value: 100, label: "Reference" } },
   { title: "Unemployment", note: "Share of all workers", read: (s) => s.unemployment, format: (v) => percent(v), axisFormat: (v) => percent(v, 0) },
   { title: "Consumer confidence", note: "Scales what households are willing to spend, 1 is neutral", read: (s) => s.confidence, format: (v) => decimal(v, 2), axisFormat: (v) => decimal(v, 2) },
-  { title: "Average daily wage", note: "NCR", read: (s) => Number(s.average_wage), format: price },
+  { title: "Average daily wage", read: (s) => Number(s.average_wage), format: price },
   { title: "Payments", note: "Number per day", read: (s) => s.transactions, format: count },
 ];
 
@@ -129,15 +129,15 @@ function MeasureChart({ measure, days }: { measure: Measure; days: Snapshot[] })
 function Loans({ days }: { days: Snapshot[] }) {
   const borrowed = days.some((s) => Number(s.outstanding_loans) > 0);
   return (
-    <Pane title="Company loans outstanding" note="NCR">
+    <Pane title="Company loans outstanding">
       {days.length > 0 && !borrowed ? (
         <Empty>No company owed the Bank of Novara anything at the close of any day shown.</Empty>
       ) : (
         <TimeChart
           label="Company loans outstanding per day"
           data={points(days, (s) => ({ loans: Number(s.outstanding_loans) }))}
-          series={[{ key: "loans", name: "Loans, NCR", color: SERIES[0] }]}
-          format={ncr}
+          series={[{ key: "loans", name: "Loans", color: SERIES[0] }]}
+          format={euros}
           height={140}
         />
       )}
@@ -162,7 +162,7 @@ function History({ days }: { days: Snapshot[] }) {
             reference={{ value: 0, label: "" }}
           />
         </Pane>
-        <Pane title="Cash by holder" note="NCR at the close of each day">
+        <Pane title="Cash by holder" note="At the close of each day">
           <TimeChart
             label="Cash by holder per day"
             data={points(days, (s) => ({
@@ -170,7 +170,7 @@ function History({ days }: { days: Snapshot[] }) {
               government: Number(s.government_cash), other: otherCash(s),
             }))}
             series={CASH_SERIES}
-            format={ncr}
+            format={euros}
             zero
           />
         </Pane>
@@ -215,8 +215,8 @@ const MARKET_COLUMNS: Column<MarketRow>[] = [
   { header: "Average price", cell: (r) => price(r.day?.average_price), sort: (r) => Number(r.day?.average_price), numeric: true },
   { header: "Reference price", cell: (r) => price(r.market.reference_price), sort: (r) => Number(r.market.reference_price), numeric: true },
   { header: "Above reference", cell: (r) => percent(premium(r)), sort: premium, numeric: true },
-  { header: "Company sales", cell: (r) => ncr(r.day?.company_revenue), sort: (r) => Number(r.day?.company_revenue), numeric: true },
-  { header: "Incumbent sales", cell: (r) => ncr(r.day?.incumbent_revenue), sort: (r) => Number(r.day?.incumbent_revenue), numeric: true },
+  { header: "Company sales", cell: (r) => euros(r.day?.company_revenue), sort: (r) => Number(r.day?.company_revenue), numeric: true },
+  { header: "Established brand sales", cell: (r) => euros(r.day?.incumbent_revenue), sort: (r) => Number(r.day?.incumbent_revenue), numeric: true },
   { header: "Company share", cell: (r) => percent(companyShare(r)), sort: companyShare, numeric: true },
   { header: "Company units", cell: (r) => count(r.day?.units_sold), sort: (r) => r.day?.units_sold, numeric: true },
   { header: "Products on offer", cell: (r) => count(r.day?.products_offered), sort: (r) => r.day?.products_offered, numeric: true },
@@ -235,7 +235,7 @@ function Markets({ closedDay }: { closedDay: number | undefined }) {
     <Pane
       flush
       title="Markets"
-      note={closedDay ? `Day ${closedDay}, sales in NCR including sales tax. Concentration runs from 0, many equal sellers, to 1, a single one, and counts the companies only.` : undefined}
+      note={closedDay ? `Day ${closedDay}, sales including sales tax. Concentration runs from 0, many equal sellers, to 1, a single one, and counts the companies only.` : undefined}
     >
       <Loaded query={markets}>
         {(rows) => (
@@ -268,7 +268,7 @@ function Resources({ days }: { days: Snapshot[] }) {
   const shown = list.find((r) => r.key === picked) ?? list[0];
   return (
     <Panes columns="xl:grid-cols-[26rem_1fr]">
-      <Pane flush title="Resource prices" note="NCR per unit">
+      <Pane flush title="Resource prices" note="Per unit">
         <Loaded query={resources}>
           {(rows) => <Table label="Resource prices" rows={rows} columns={RESOURCE_COLUMNS} rowKey={(r) => r.id} />}
         </Loaded>
@@ -281,7 +281,7 @@ function Resources({ days }: { days: Snapshot[] }) {
               <TimeChart
                 label={`${shown.name}, price per day`}
                 data={points(days, (s) => ({ price: s.resource_prices[shown.key] === undefined ? null : Number(s.resource_prices[shown.key]) }))}
-                series={[{ key: "price", name: `${shown.name}, NCR`, color: SERIES[0] }]}
+                series={[{ key: "price", name: `${shown.name}`, color: SERIES[0] }]}
                 format={price}
                 axisFormat={price}
                 reference={{ value: Number(shown.base_price), label: "Base price" }}

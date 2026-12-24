@@ -67,7 +67,7 @@ def simulate(days: int, seed: int | None, population: int | None, live: bool) ->
             print(f"{c.name:<34} {c.status:<10} {c.valuation:>12,.2f}  reputation {c.reputation:4.0f}")
         problems = reconcile(session, world_id)
         final = session.get(World, world_id)
-        print(f"\nMoney supply {final.money_supply:,.2f} NCR. Books: {'reconciled' if not problems else problems[:5]}")  # type: ignore[union-attr]
+        print(f"\nMoney supply €{final.money_supply:,.2f}. Books: {'reconciled' if not problems else problems[:5]}")  # type: ignore[union-attr]
         if problems:
             sys.exit(1)
 

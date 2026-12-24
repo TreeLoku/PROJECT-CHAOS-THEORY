@@ -13,7 +13,6 @@ Every day (hour 23, inside the tick transaction) `record_day`
 import math
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
-from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import or_, select
@@ -33,7 +32,7 @@ from ..models import (
 )
 from ..sanitize import clean_text
 from ..world.genesis import initial_tendencies
-from .brief import TENDENCIES, Memory, PastAction, PastDecision
+from .brief import TENDENCIES, Memory, PastAction, PastDecision, euros
 from .schemas import action_adapter
 
 SCORE_WINDOW = 5  # days after a decision before it is judged
@@ -51,6 +50,7 @@ BAND = 0.25  # a tendency never strays further than this from where the CEO star
 MARKET_RATE = 0.15
 MARKET_FADE = 0.99
 
+MONEY_FIELDS = ("price", "target_price", "amount", "daily_salary")
 ACTION_TYPES = frozenset(action_adapter.json_schema()["discriminator"]["mapping"])
 ACTION_EFFECTS = {
     "launch_marketing": ("marketing_intensity", 1), "invest_research": ("quality_focus", 1),
@@ -69,7 +69,7 @@ GOOD_WORDS = ("milestone", "profit", "record", "launch", "expan", "acqui", "open
 
 
 def score_outcome(before: list[float], after: list[float], equity: float) -> float:
-    """-1..1. `after` starts on the day of the decision. A 10,000 NCR company making 100 a day more scores about 0.7.
+    """-1..1. `after` starts on the day of the decision. A €10,000 company making €100 a day more scores about 0.7.
 
     One-off costs on the day itself count towards the level but not the trend, so investing is not punished twice.
     """
@@ -121,10 +121,6 @@ def _quote(value: object, length: int = 60) -> str:
 
 def _own(value: object, length: int) -> str:
     return clean_text(str(value), length)
-
-
-def _ncr(value: Decimal | float) -> str:
-    return f"{value:,.0f} NCR"
 
 
 class _Recorder:
@@ -232,7 +228,8 @@ class _Recorder:
             parts.append(_own(subject, 40))
         for field in ("price", "target_price", "amount", "units_per_day", "count", "daily_salary", "percent", "quantity"):
             if field in p:
-                parts.append(f"{field.replace('_', ' ')} {_own(p[field], 14)}")
+                sign = "€" if field in MONEY_FIELDS else ""
+                parts.append(f"{field.replace('_', ' ')} {sign}{_own(p[field], 14)}")
         return " ".join(parts)
 
     def _exposure(self, actions: Iterable[DecisionAction]) -> dict[str, float]:
@@ -280,10 +277,10 @@ class _Recorder:
                              0.8, self._tags(a), decision_id=d.id)
         f = self.finances[company.id].get(self.day)
         if company.days_in_arrears > 0:
-            cash = f" with {_ncr(f.cash)} in the bank" if f else ""
+            cash = f" with {euros(f.cash)} in the bank" if f else ""
             self.add(agent, "short", "problem", f"Obligations unpaid for {company.days_in_arrears} days{cash}", 0.9, ["finance"])
         elif f and f.net_profit < 0 and f.cash < 3 * -f.net_profit:
-            self.add(agent, "short", "problem", f"Lost {_ncr(-f.net_profit)} today with only {_ncr(f.cash)} in the bank", 0.8, ["finance"])
+            self.add(agent, "short", "problem", f"Lost {euros(-f.net_profit)} today with only {euros(f.cash)} in the bank", 0.8, ["finance"])
 
     def deals(self, company: Company, agent: Agent) -> None:
         for p in self.proposals:
@@ -291,7 +288,7 @@ class _Recorder:
                 continue
             sent = p.from_company_id == company.id
             other = self.ctx.companies[p.to_company_id if sent else p.from_company_id]
-            offer = f"{p.kind} offer" + (f" of {_ncr(p.amount)}" if p.amount else "")
+            offer = f"{p.kind} offer" + (f" of {euros(p.amount)}" if p.amount else "")
             name = _quote(other.name)
             verb = {"accepted": "accepted", "rejected": "turned down", "expired": "let lapse"}.get(p.status)
             if verb is None:
@@ -347,7 +344,7 @@ class _Recorder:
                     continue
                 product = self.ctx.products[a.parameters["product_id"]]
                 rivals.append((False, a.id, f"Rival {_quote(self.ctx.companies[rival_id].name)} now sells {_quote(product.name, 40)} "
-                               f"in {market} for {product.price:.2f} NCR", [f"market:{market}", f"company:{rival_id}"], None))
+                               f"in {market} for {euros(product.price, 2)}", [f"market:{market}", f"company:{rival_id}"], None))
         rivals.sort(key=lambda r: (not r[0], r[4] is None, r[1]))
         for major, _, text, tags, event_id in rivals[:MAX_RIVAL_NEWS]:
             self.add(agent, "short", "competitor", text, 0.6 if major else 0.4, tags, event_id=event_id)
@@ -370,8 +367,8 @@ class _Recorder:
             equity = before[-1].equity if before else after[0].equity
             d.outcome_score = score_outcome([float(f.net_profit) for f in before], [float(f.net_profit) for f in after], float(equity))
             d.outcome_summary = (
-                f"Average daily profit went from {_ncr(was)} to {_ncr(now)} in the {SCORE_WINDOW} days after; "
-                f"equity moved from {_ncr(equity)} to {_ncr(after[-1].equity)}"
+                f"Average daily profit went from {euros(was)} to {euros(now)} in the {SCORE_WINDOW} days after; "
+                f"equity moved from {euros(equity)} to {euros(after[-1].equity)}"
             )
             exposure = self._exposure(self.actions[d.id])
             scores.append(d.outcome_score)
@@ -477,7 +474,7 @@ class _Recorder:
                 parts.append(f"most active rival {_quote(top.name)}")
         start, end = self.finances[company.id].get(first), self.finances[company.id].get(last)
         if start and end:
-            parts.append(f"equity went from {_ncr(start.equity)} to {_ncr(end.equity)}")
+            parts.append(f"equity went from {euros(start.equity)} to {euros(end.equity)}")
         return "; ".join(parts)
 
     @staticmethod

@@ -1,6 +1,7 @@
 """Economic rules, one at a time."""
 
 import json
+import random
 from collections import Counter
 from decimal import Decimal
 
@@ -24,7 +25,9 @@ from chaos.engine.context import take_from_stock
 from chaos.ledger.archive import archive_lines
 from chaos.ledger.service import reconcile
 from chaos.models import (
+    BrandDay,
     Company,
+    CompanyFinance,
     Customer,
     Employee,
     Event,
@@ -37,7 +40,7 @@ from chaos.models import (
     Shareholder,
     Transaction,
 )
-from chaos.money import ZERO, allocate, money
+from chaos.money import ZERO, allocate, euros, money
 
 
 def shop_all_day(bench):
@@ -50,6 +53,20 @@ def shop_all_day(bench):
 def stock_up(bench, company, product, units):
     product.production_target = units
     production.run_production(bench.ctx)
+
+
+def closed_day(bench, company, day, net_profit, taxes="0"):
+    """The statement of a day that is already closed, with only the figures corporate tax looks at."""
+    unused = (
+        "revenue", "cost_of_goods", "wages", "rent", "marketing", "research", "other_expenses", "interest", "other_income",
+        "cash", "inventory_value", "investments_value", "other_assets", "total_assets", "loans", "payables",
+        "total_liabilities", "equity", "valuation",
+    )
+    bench.session.add(CompanyFinance(
+        world_id=bench.world.id, company_id=company.id, day=day, net_profit=Decimal(net_profit), taxes=Decimal(taxes),
+        **dict.fromkeys(unused, ZERO),
+    ))
+    bench.session.flush()
 
 
 # Actions
@@ -192,6 +209,17 @@ def test_production_uses_materials_and_labour(bench, books_balance):
     bench.ctx.flush()
     grain = bench.session.scalar(select(func.sum(Transaction.amount)).where(Transaction.kind == "materials"))
     assert grain == made.total_cost  # bought exactly what it used
+    books_balance()
+
+
+def test_exactly_enough_materials_make_every_unit(bench, books_balance):
+    company = bench.found(market="fashion")
+    product = bench.product(company, market="fashion", price="58", units=5)
+    product.tier = "economy"  # 5 units x 3 textiles x 0.8 is exactly 12
+    production.run_production(bench.ctx)
+    assert product.produced_today == 5
+    assert bench.ctx.stock(company.id, product_id=product.id).quantity == 5
+    assert bench.ctx.stock(company.id, resource_id=bench.ctx.resource_by_key["textiles"].id).quantity == 0
     books_balance()
 
 
@@ -409,6 +437,49 @@ def test_a_company_can_recover(bench):
     assert (company.status, company.days_in_arrears) == ("active", 0)
 
 
+# Corporate tax
+
+
+def test_corporate_tax_follows_profit_after_earlier_losses(bench, books_balance):
+    company = bench.found()
+    bench.world.corporate_tax_rate = Decimal("0.20")
+    # All rows exist from the start, so a week that reaches one day too far in either direction gives a wrong tax.
+    closed_day(bench, company, 6, "-300")
+    closed_day(bench, company, 7, "800", taxes="200")  # 1,000 before tax, on the first day of the second week
+    closed_day(bench, company, 14, "360", taxes="140")  # 500 before tax, on the first day of the third week
+    for day, taxes_so_far, loss_left in ((7, 0, 300), (14, 140, 0), (21, 240, 0)):
+        closing.close_interest_and_tax(bench.at(day, 22))
+        assert bench.ctx.ledger.balance(company.entity_id, "taxes") == taxes_so_far
+        assert company.tax_loss_carryforward == loss_left
+    books_balance()
+    paid = bench.session.execute(
+        select(Transaction.payer_entity_id, Transaction.payee_entity_id, func.sum(Transaction.amount))
+        .where(Transaction.kind == "corporate_tax")
+        .group_by(Transaction.payer_entity_id, Transaction.payee_entity_id)
+    ).one()
+    assert tuple(paid) == (company.entity_id, bench.ctx.government, Decimal(240))
+
+
+def test_unpaid_corporate_tax_is_owed_and_charged_once(bench, books_balance):
+    company = bench.found()
+    bench.world.corporate_tax_rate = Decimal("0.20")
+    closed_day(bench, company, 6, "1000")
+    ctx = bench.at(7, 22)
+    ctx.pay(company.entity_id, ctx.general, ctx.cash(company), "operations", "revenue", "test", "spend all")
+    closing.close_interest_and_tax(ctx)
+    assert ctx.ledger.owed(company.entity_id, "tax_overdue") == 200
+    assert ctx.ledger.balance(company.entity_id, "taxes") == 200
+    assert company.status == "distressed"
+    bench.grant(company, "5000")
+    ctx = bench.at(8, 22)
+    closing.close_operating_costs(ctx)
+    closing.close_interest_and_tax(ctx)
+    assert ctx.ledger.owed(company.entity_id, "tax_overdue") == 0
+    assert ctx.ledger.balance(company.entity_id, "taxes") == 200  # settling the debt is not a second expense
+    assert company.status == "active"
+    books_balance()
+
+
 # World
 
 
@@ -587,3 +658,83 @@ def test_reports_reveal_nothing_private_about_rivals(bench):
 
 def test_companies_are_separate(bench):
     assert len({c.entity_id for c in bench.session.scalars(select(Company))}) == 12
+
+
+def test_established_brands_sell_in_every_original_market(bench, books_balance):
+    for customer in bench.session.scalars(select(Customer)):
+        customer.budget_today = bench.ctx.ledger.cash(customer.entity_id)  # everyone spends all they have
+    shop_all_day(bench)
+    ctx = bench.at(1, 23)
+    statements.close_markets(ctx)
+    assert {m.key for m in ctx.markets.values() if len(ctx.brands[m.id]) >= 3} == {m.key for m in ctx.markets.values()}
+    busy = 0
+    for market in ctx.markets.values():
+        ids = [b.id for b in ctx.brands[market.id]]
+        units, revenue = bench.session.execute(
+            select(func.sum(BrandDay.units_sold), func.sum(BrandDay.revenue)).where(BrandDay.brand_id.in_(ids))).one()
+        figures = bench.session.scalar(select(MarketPrice).where(MarketPrice.market_id == market.id))
+        assert (revenue or 0) == figures.incumbent_revenue
+        if units:  # sixty households do not buy a scooter every day
+            assert figures.average_price == money(revenue / units)
+            busy += 1
+    assert busy >= 7
+    books_balance()
+
+
+def test_careful_spenders_lean_to_the_cheaper_brand(bench):
+    brands = bench.ctx.brands[bench.ctx.market_by_key["electronics"].id]
+    cheapest = min(brands, key=lambda b: b.price_factor)
+
+    def share(price: float, quality: float) -> float:
+        customer = Customer(price_sensitivity=price, quality_sensitivity=quality)
+        rng = random.Random(1)
+        return sum(shopping.choose_brand(brands, customer, rng) is cheapest for _ in range(2000)) / 2000
+
+    assert share(1.4, 0.8) > share(0.6, 1.5) + 0.1
+
+
+@pytest.mark.parametrize("name", ["IKEA Living", "New ikea", "Cargill Foods"])
+def test_a_company_cannot_trade_under_a_real_name(bench, name):
+    company = bench.company()
+    row = bench.act(company, {"type": "establish_company", "name": name, "mission": "", "home_region": "solhaven", "focus_market": "home"})[0]
+    assert row.status != "executed" and "existing company" in row.detail
+    assert not company.established
+
+
+def test_an_ordinary_word_is_not_mistaken_for_a_brand(bench):
+    company = bench.company()
+    row = bench.act(company, {"type": "establish_company", "name": "Pineapple & Upmarket", "mission": "", "home_region": "solhaven", "focus_market": "food"})[0]
+    assert row.status == "executed", row.detail
+
+
+def test_campaigns_do_not_name_real_companies(bench):
+    company = bench.found()
+    row = bench.act(company, {"type": "launch_marketing", "amount": "100", "message": "Better than Lidl!"})[0]
+    assert row.status != "executed"
+    assert bench.ctx.cash(company) > 0
+
+
+def test_a_market_opened_by_a_ceo_has_no_brands(bench):
+    company = bench.found()
+    bench.act(company, {"type": "open_market", "name": "Night kitchens", "description": "", "parent_market": "food"})
+    ctx = bench.ctx
+    market = ctx.market_by_key["night_kitchens"]
+    assert ctx.brands[market.id] == []
+    assert ctx.brand_price(market, None) == money(float(market.reference_price) * ctx.world.price_level)
+
+
+def test_a_loss_is_written_with_the_minus_before_the_euro_sign():
+    assert (euros(Decimal("-1234.4")), euros(Decimal(20))) == ("-€1,234", "€20")
+
+
+def test_a_supply_contract_makes_news_without_naming_the_real_supplier(bench):
+    company = bench.found()
+    ctx = bench.ctx
+    supplier = next(s for s in ctx.suppliers if ctx.resources[s.resource_id].key == "grain")
+    row = bench.act(company, {"type": "negotiate_supplier", "supplier_id": supplier.id, "discount_pct": 1, "daily_volume": 200, "term_days": 30})[0]
+    assert row.status == "executed", row.detail
+    production.review_contracts(bench.at(9, 0))
+    bench.session.flush()
+    events = bench.session.scalars(select(Event).where(Event.kind.in_(["supply_contract", "contract_ended"]))).all()
+    assert [e.kind for e in events] == ["supply_contract", "contract_ended"]
+    assert not any(supplier.name in e.title + e.description for e in events)
