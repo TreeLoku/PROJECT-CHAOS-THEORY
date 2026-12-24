@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 from random import Random
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..engine.context import Context
 from ..models import Company, CompanyFinance, DecisionAction, Event, Proposal
@@ -35,7 +35,13 @@ FRIEND, FRIENDLY, RIVAL, ENEMY = 45, 20, -20, -45
 SCALE = {"ge": 0, "le": 100}
 
 
-class Needs(BaseModel):
+class Part(BaseModel):
+    """Everything is always written, so the API can promise every field."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+
+class Needs(Part):
     """0..100, where 100 is satisfied. `company` is the company of other people."""
 
     security: float = Field(60, **SCALE)  # type: ignore[call-overload]
@@ -45,7 +51,7 @@ class Needs(BaseModel):
     craft: float = Field(50, **SCALE)  # type: ignore[call-overload]
 
 
-class Goal(BaseModel):
+class Goal(Part):
     kind: GoalKind
     label: str
     why: str
@@ -58,7 +64,7 @@ class Goal(BaseModel):
     progress: float = Field(0, ge=0, le=1)
 
 
-class Option(BaseModel):
+class Option(Part):
     """A goal that was weighed at the last choice."""
 
     kind: GoalKind
@@ -66,14 +72,14 @@ class Option(BaseModel):
     score: float
 
 
-class PastGoal(BaseModel):
+class PastGoal(Part):
     kind: GoalKind
     label: str
     result: Literal["reached", "missed", "dropped"]
     day: int
 
 
-class Feeling(BaseModel):
+class Feeling(Part):
     company_id: int
     ceo: str
     feeling: float = Field(ge=-100, le=100)
@@ -82,7 +88,7 @@ class Feeling(BaseModel):
     day: int
 
 
-class Outing(BaseModel):
+class Outing(Part):
     """Private time, on the day after `Mind.day`."""
 
     start_hour: int
@@ -93,7 +99,7 @@ class Outing(BaseModel):
     reason: str
 
 
-class PastDay(BaseModel):
+class PastDay(Part):
     day: int
     mood: Mood
     energy: float
@@ -101,7 +107,7 @@ class PastDay(BaseModel):
     confidence: float
 
 
-class Mind(BaseModel):
+class Mind(Part):
     """The state a CEO wakes up with on `day` + 1. Computed by rules, not by a language model."""
 
     day: int = 0

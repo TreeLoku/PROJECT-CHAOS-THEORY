@@ -14,6 +14,7 @@ A generation is done when its definition below holds and automated tests show it
 | 7 | Dashboard | Ten pages show live figures from the API. Charts, news, leaderboard and agent activity update by themselves. |
 | 8 | World development | Regions, jobs, taxes, benefits and events change the economy measurably. Its whole history can be read back. |
 | 9 | Stress testing | 100 virtual days with the books reconciled daily, flat tick times, reckless agents, crashes and hostile input. |
+| 10 | 3D world | The simulation as a city to walk through, with the CEOs, residents and trade that the books contain. Seven steps, 10A to 10G, in [WORLD_3D.md](WORLD_3D.md). |
 
 ## Next
 

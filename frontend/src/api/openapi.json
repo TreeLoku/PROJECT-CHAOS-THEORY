@@ -656,6 +656,17 @@
       "title": "Learned",
       "type": "object"
      },
+     "mind": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Mind"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "How the CEO feels, what they are after and their private day, worked out by rules every night. Null before the first night"
+     },
      "name": {
       "title": "Name",
       "type": "string"
@@ -692,7 +703,8 @@
      "ambition",
      "business_strategy",
      "learned",
-     "actions_by_status"
+     "actions_by_status",
+     "mind"
     ],
     "title": "CeoDetail",
     "type": "object"
@@ -889,6 +901,17 @@
        }
       ]
      },
+     "mind": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Mind"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "How the CEO feels, what they are after and their private day, worked out by rules every night. Null before the first night"
+     },
      "mood": {
       "anyOf": [
        {
@@ -954,7 +977,8 @@
      "latest_decision",
      "mood",
      "mood_event",
-     "visits"
+     "visits",
+     "mind"
     ],
     "title": "CityCeo",
     "type": "object"
@@ -2755,6 +2779,53 @@
     "title": "EventPage",
     "type": "object"
    },
+   "Feeling": {
+    "properties": {
+     "ceo": {
+      "title": "Ceo",
+      "type": "string"
+     },
+     "company_id": {
+      "title": "Company Id",
+      "type": "integer"
+     },
+     "day": {
+      "title": "Day",
+      "type": "integer"
+     },
+     "feeling": {
+      "maximum": 100.0,
+      "minimum": -100.0,
+      "title": "Feeling",
+      "type": "number"
+     },
+     "label": {
+      "enum": [
+       "friend",
+       "friendly",
+       "neutral",
+       "rival",
+       "enemy"
+      ],
+      "title": "Label",
+      "type": "string"
+     },
+     "why": {
+      "title": "Why",
+      "type": "string"
+     }
+    },
+    "required": [
+     "company_id",
+     "ceo",
+     "feeling",
+     "label",
+     "why",
+     "day"
+    ],
+    "title": "Feeling",
+    "type": "object"
+   },
    "FinanceDay": {
     "description": "Statement for one closed day: income statement, then the balance sheet at the end of that day.",
     "properties": {
@@ -2924,6 +2995,86 @@
      "days"
     ],
     "title": "FinancialsOut",
+    "type": "object"
+   },
+   "Goal": {
+    "properties": {
+     "company_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Company Id"
+     },
+     "due_day": {
+      "title": "Due Day",
+      "type": "integer"
+     },
+     "kind": {
+      "enum": [
+       "reserve",
+       "debt_free",
+       "known",
+       "grow",
+       "outdo",
+       "craft",
+       "ally",
+       "expand",
+       "pioneer",
+       "takeover"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "progress": {
+      "default": 0,
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Progress",
+      "type": "number"
+     },
+     "start_value": {
+      "title": "Start Value",
+      "type": "number"
+     },
+     "started_day": {
+      "title": "Started Day",
+      "type": "integer"
+     },
+     "target_value": {
+      "title": "Target Value",
+      "type": "number"
+     },
+     "value": {
+      "title": "Value",
+      "type": "number"
+     },
+     "why": {
+      "title": "Why",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "label",
+     "why",
+     "company_id",
+     "started_day",
+     "due_day",
+     "start_value",
+     "target_value",
+     "value",
+     "progress"
+    ],
+    "title": "Goal",
     "type": "object"
    },
    "HTTPValidationError": {
@@ -3465,6 +3616,143 @@
     "title": "MemoryOut",
     "type": "object"
    },
+   "Mind": {
+    "description": "The state a CEO wakes up with on `day` + 1. Computed by rules, not by a language model.",
+    "properties": {
+     "confidence": {
+      "default": 55,
+      "maximum": 100.0,
+      "minimum": 0.0,
+      "title": "Confidence",
+      "type": "number"
+     },
+     "considered": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/Option"
+      },
+      "title": "Considered",
+      "type": "array"
+     },
+     "day": {
+      "default": 0,
+      "title": "Day",
+      "type": "integer"
+     },
+     "energy": {
+      "default": 75,
+      "maximum": 100.0,
+      "minimum": 0.0,
+      "title": "Energy",
+      "type": "number"
+     },
+     "experience": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "default": {},
+      "description": "-1..1 per kind of goal: how it went before",
+      "title": "Experience",
+      "type": "object"
+     },
+     "feelings": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/Feeling"
+      },
+      "title": "Feelings",
+      "type": "array"
+     },
+     "goal": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Goal"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "history": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/PastDay"
+      },
+      "title": "History",
+      "type": "array"
+     },
+     "mood": {
+      "default": "calm",
+      "enum": [
+       "cheerful",
+       "content",
+       "calm",
+       "focused",
+       "confident",
+       "restless",
+       "lonely",
+       "tired",
+       "worried",
+       "angry",
+       "gloomy"
+      ],
+      "title": "Mood",
+      "type": "string"
+     },
+     "needs": {
+      "$ref": "#/components/schemas/Needs"
+     },
+     "past_goals": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/PastGoal"
+      },
+      "title": "Past Goals",
+      "type": "array"
+     },
+     "stress": {
+      "default": 30,
+      "maximum": 100.0,
+      "minimum": 0.0,
+      "title": "Stress",
+      "type": "number"
+     },
+     "thoughts": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Thoughts",
+      "type": "array"
+     },
+     "today": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/Outing"
+      },
+      "title": "Today",
+      "type": "array"
+     }
+    },
+    "required": [
+     "day",
+     "mood",
+     "energy",
+     "stress",
+     "confidence",
+     "needs",
+     "thoughts",
+     "goal",
+     "considered",
+     "past_goals",
+     "feelings",
+     "today",
+     "history",
+     "experience"
+    ],
+    "title": "Mind",
+    "type": "object"
+   },
    "MoodEvent": {
     "properties": {
      "id": {
@@ -3492,6 +3780,55 @@
      "title"
     ],
     "title": "MoodEvent",
+    "type": "object"
+   },
+   "Needs": {
+    "description": "0..100, where 100 is satisfied. `company` is the company of other people.",
+    "properties": {
+     "company": {
+      "default": 60,
+      "maximum": 100.0,
+      "minimum": 0.0,
+      "title": "Company",
+      "type": "number"
+     },
+     "craft": {
+      "default": 50,
+      "maximum": 100.0,
+      "minimum": 0.0,
+      "title": "Craft",
+      "type": "number"
+     },
+     "novelty": {
+      "default": 60,
+      "maximum": 100.0,
+      "minimum": 0.0,
+      "title": "Novelty",
+      "type": "number"
+     },
+     "security": {
+      "default": 60,
+      "maximum": 100.0,
+      "minimum": 0.0,
+      "title": "Security",
+      "type": "number"
+     },
+     "status": {
+      "default": 50,
+      "maximum": 100.0,
+      "minimum": 0.0,
+      "title": "Status",
+      "type": "number"
+     }
+    },
+    "required": [
+     "security",
+     "status",
+     "company",
+     "novelty",
+     "craft"
+    ],
+    "title": "Needs",
     "type": "object"
    },
    "NewsOut": {
@@ -3573,6 +3910,106 @@
     "title": "NewsPage",
     "type": "object"
    },
+   "Option": {
+    "description": "A goal that was weighed at the last choice.",
+    "properties": {
+     "kind": {
+      "enum": [
+       "reserve",
+       "debt_free",
+       "known",
+       "grow",
+       "outdo",
+       "craft",
+       "ally",
+       "expand",
+       "pioneer",
+       "takeover"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "score": {
+      "title": "Score",
+      "type": "number"
+     }
+    },
+    "required": [
+     "kind",
+     "label",
+     "score"
+    ],
+    "title": "Option",
+    "type": "object"
+   },
+   "Outing": {
+    "description": "Private time, on the day after `Mind.day`.",
+    "properties": {
+     "activity": {
+      "enum": [
+       "sleep_in",
+       "papers",
+       "run",
+       "workout",
+       "coffee",
+       "early_start",
+       "early_night",
+       "hobby",
+       "read",
+       "walk",
+       "dinner",
+       "drinks",
+       "show",
+       "party",
+       "work_late"
+      ],
+      "title": "Activity",
+      "type": "string"
+     },
+     "end_hour": {
+      "title": "End Hour",
+      "type": "integer"
+     },
+     "place": {
+      "description": "home:ceo:ID, property:ID, arcade:REGION_ID or park:REGION_ID",
+      "title": "Place",
+      "type": "string"
+     },
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     },
+     "start_hour": {
+      "title": "Start Hour",
+      "type": "integer"
+     },
+     "with_company_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "With Company Id"
+     }
+    },
+    "required": [
+     "start_hour",
+     "end_hour",
+     "activity",
+     "place",
+     "with_company_id",
+     "reason"
+    ],
+    "title": "Outing",
+    "type": "object"
+   },
    "PartnershipOut": {
     "properties": {
      "end_day": {
@@ -3598,6 +4035,97 @@
      "end_day"
     ],
     "title": "PartnershipOut",
+    "type": "object"
+   },
+   "PastDay": {
+    "properties": {
+     "confidence": {
+      "title": "Confidence",
+      "type": "number"
+     },
+     "day": {
+      "title": "Day",
+      "type": "integer"
+     },
+     "energy": {
+      "title": "Energy",
+      "type": "number"
+     },
+     "mood": {
+      "enum": [
+       "cheerful",
+       "content",
+       "calm",
+       "focused",
+       "confident",
+       "restless",
+       "lonely",
+       "tired",
+       "worried",
+       "angry",
+       "gloomy"
+      ],
+      "title": "Mood",
+      "type": "string"
+     },
+     "stress": {
+      "title": "Stress",
+      "type": "number"
+     }
+    },
+    "required": [
+     "day",
+     "mood",
+     "energy",
+     "stress",
+     "confidence"
+    ],
+    "title": "PastDay",
+    "type": "object"
+   },
+   "PastGoal": {
+    "properties": {
+     "day": {
+      "title": "Day",
+      "type": "integer"
+     },
+     "kind": {
+      "enum": [
+       "reserve",
+       "debt_free",
+       "known",
+       "grow",
+       "outdo",
+       "craft",
+       "ally",
+       "expand",
+       "pioneer",
+       "takeover"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "result": {
+      "enum": [
+       "reached",
+       "missed",
+       "dropped"
+      ],
+      "title": "Result",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "label",
+     "result",
+     "day"
+    ],
+    "title": "PastGoal",
     "type": "object"
    },
    "ProductOut": {
