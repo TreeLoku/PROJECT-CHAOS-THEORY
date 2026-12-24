@@ -21,6 +21,8 @@ HOSTILE = [
     {"type": "launch_marketing", "amount": "10", "message": "'; drop table worlds; -- <script>alert(1)</script>"},
     {"type": "open_market", "name": "___", "description": "", "parent_market": "food"},
     {"type": "establish_company", "name": "Same Name", "mission": "", "home_region": "solhaven", "focus_market": "food"},
+    {"type": "visit_business", "company_id": [1], "purpose": "network"},
+    {"type": "propose_partnership", "company_id": {"id": 1}, "kind": ["co_marketing"]},
     {"nonsense": [[[[1]]]]},
 ]
 
