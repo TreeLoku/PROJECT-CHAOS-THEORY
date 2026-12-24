@@ -1,0 +1,49 @@
+[project]
+name = "chaos-theory"
+version = "0.1.0"
+description = "Novara: an autonomous multi-agent economic simulation"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.32",
+  "sqlalchemy>=2.0.36",
+  "alembic>=1.14",
+  "psycopg[binary]>=3.2",
+  "pydantic>=2.10",
+  "pydantic-settings>=2.6",
+  "anthropic>=2.25",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "httpx>=0.28", "hypothesis>=6", "ruff>=0.8", "mypy>=1.13"]
+
+[project.scripts]
+chaos = "chaos.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["chaos"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q -m 'not stress'"
+markers = ["stress: long-running simulations (run with -m stress)"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "DTZ", "S", "RUF"]
+ignore = ["E501", "S101", "S311", "RUF001", "RUF002", "RUF003", "RUF012", "B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+plugins = ["pydantic.mypy"]
