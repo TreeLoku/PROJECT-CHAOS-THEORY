@@ -484,7 +484,7 @@ class Strategist:
                 ask = (3 + 6 * weight) * self.style.discount_ask / 10 * self.rng.uniform(0.75, 1.1) * 0.6**refusals
                 self.add(42, "negotiate_supplier", f"We use {volume:.0f} units of {key} a day. That volume deserves a better price.", "deal",
                          supplier_id=supplier["id"], discount_pct=round(max(ask, 1.0), 1),
-                         daily_volume=max(1, round(volume * 0.8)), term_days=30)
+                         daily_volume=max(1, round(volume * 0.7)), term_days=30)
                 break
         stock = {x["resource"]: num(x["quantity"]) for x in self.ops.get("materials", [])}
         for r in self.public.get("resources", []):
