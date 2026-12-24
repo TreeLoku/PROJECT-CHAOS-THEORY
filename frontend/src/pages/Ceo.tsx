@@ -2,10 +2,11 @@ import { useState } from "react";
 import { useParams } from "react-router";
 import { ApiError, type Schema } from "../api/client.ts";
 import { useApi, useFeed } from "../api/hooks.ts";
-import { count, decimal, euros, words } from "../lib/format.ts";
+import { count, decimal, euros, hour, words } from "../lib/format.ts";
 import { Choice, CompanyLink, Meter, Signed, Status, TextLink, WorldLink } from "../ui/bits.tsx";
 import { Decision } from "../ui/decisions.tsx";
 import { Button, Empty, Facts, Figures, Loaded, LoadOlder, Page, Pane, Panes } from "../ui/layout.tsx";
+import { closest, outing, Thoughts, type Mind } from "../ui/mind.tsx";
 import { Score } from "./Ceos.tsx";
 
 type Detail = Schema<"CeoDetail">;
@@ -61,6 +62,66 @@ function Character({ ceo }: { ceo: Detail }) {
             { label: "Innovation", value: ceo.innovation },
           ]}
         />
+      </Pane>
+    </Panes>
+  );
+}
+
+function InnerLife({ mind }: { mind: Mind }) {
+  const { goal } = mind;
+  const people = closest(mind);
+  return (
+    <Panes columns="xl:grid-cols-[1fr_26rem]">
+      <Pane title={`Feels ${mind.mood}`} note={`After day ${mind.day}. Worked out by built-in rules from what happened, not by an AI model.`}>
+        <div className="max-w-prose text-lg"><Thoughts mind={mind} /></div>
+        <div className="mt-5 grid gap-x-10 gap-y-5 md:grid-cols-2">
+          <div>
+            <h3 className="mb-0.5 font-semibold">Personal goal</h3>
+            {goal ? (
+              <>
+                <p>{goal.label}</p>
+                <p className="mb-2 text-muted">{goal.why}. Until day {goal.due_day}.</p>
+                <Meter label="Progress in percent" value={goal.progress * 100} />
+              </>
+            ) : <Empty>No goal at the moment.</Empty>}
+            {mind.past_goals.length > 0 && (
+              <ul className="mt-3 space-y-1 text-sm">
+                {mind.past_goals.toReversed().map((past) => <li key={`${past.day}${past.label}`}><span className="text-muted">Day {past.day}, {past.result}:</span> {past.label}</li>)}
+              </ul>
+            )}
+          </div>
+          <div>
+            <h3 className="mb-0.5 font-semibold">Friends and rivals</h3>
+            {people.length === 0 && <Empty>No strong feelings about anyone.</Empty>}
+            <ul className="divide-y divide-line">
+              {people.map((f) => (
+                <li key={f.company_id} className="py-1.5">
+                  <p className="flex justify-between gap-4"><span>{f.ceo}</span><span className="text-muted">{words(f.label)}</span></p>
+                  <p className="text-sm text-muted">{f.why}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </Pane>
+      <Pane title="State and needs" note="0 to 100. For a need, 100 is satisfied.">
+        <Meters
+          items={[
+            { label: "Energy", value: mind.energy }, { label: "Stress", value: mind.stress }, { label: "Confidence", value: mind.confidence },
+            { label: "Security", value: mind.needs.security }, { label: "Status", value: mind.needs.status }, { label: "Company of others", value: mind.needs.company },
+            { label: "Something new", value: mind.needs.novelty }, { label: "Good work", value: mind.needs.craft },
+          ]}
+        />
+        {mind.today.length > 0 && (
+          <>
+            <h3 className="mt-5 mb-0.5 font-semibold">Private time on day {mind.day + 1}</h3>
+            <ul className="space-y-1">
+              {mind.today.map((plan) => (
+                <li key={plan.start_hour}><span className="tabular-nums">{hour(plan.start_hour)}</span> {outing(mind, plan)}. <span className="text-muted">{plan.reason}.</span></li>
+              ))}
+            </ul>
+          </>
+        )}
       </Pane>
     </Panes>
   );
@@ -225,6 +286,7 @@ function Profile({ id }: { id: number }) {
         </div>
       }
     >
+      {ceo.mind && <InnerLife mind={ceo.mind} />}
       <Character ceo={ceo} />
       <Performance ceo={ceo} />
       <Panes columns="xl:grid-cols-2">

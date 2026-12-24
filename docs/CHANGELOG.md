@@ -6,6 +6,8 @@
 * CEOs have a day: every decision that needs a talk or a trip becomes a visit with a place, a time and a recorded outcome.
 * A new decision, `visit_business`: look around at a rival, or get to know its CEO. Each CEO does so in their own way, remembers it and uses what they saw.
 * A 3D city on `/world`: the simulation's own buildings, companies, deliveries and clock, to fly over and walk through.
+* The CEOs have an inner life, still without any AI model: needs, moods, feelings about each other, goals of several days that they
+  learn from, and private time. It changes how they do business, and shows on their page and in the 3D city. Migration 0007.
 
 **Changed**
 * Supplier contracts and offers to other companies take effect at the end of the meeting, no longer at 06.

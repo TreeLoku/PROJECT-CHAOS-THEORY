@@ -8,6 +8,7 @@ from sqlalchemy import RowMapping, func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
+from ..agents.minds import Mind
 from ..db import session_factory
 from ..models import (
     BankAccount,
@@ -101,6 +102,19 @@ def _totals(session: Session, world_id: int, since: int) -> dict[int, RowMapping
         .group_by(CompanyFinance.company_id)
     )
     return {row["company_id"]: row for row in rows.mappings()}
+
+
+def operating(session: Session, world: World) -> set[int]:
+    return set(session.scalars(select(Company.id).where(Company.world_id == world.id, Company.status.in_(("active", "distressed")))))
+
+
+def mind_of(stored: dict[str, Any], company_id: int, open_companies: set[int]) -> Mind | None:
+    """A company can close in the night, after its private day was planned. That CEO, or a guest from there, no longer shows up."""
+    if not stored:
+        return None
+    mind = Mind.model_validate(stored)
+    mind.today = [o for o in mind.today if company_id in open_companies and (o.with_company_id is None or o.with_company_id in open_companies)]
+    return mind
 
 
 def counts(rows: Iterable[Any]) -> dict[Any, int]:

@@ -29,6 +29,8 @@ One tick is one virtual hour. `worker/runner.py` runs a tick in a single databas
   failure: it falls back to the mock strategist. Records every provider call in `ai_calls`.
 * `memory.record_day(ctx: engine.context.Context) -> None`: called inside the hour 23 transaction, after finances and
   valuations. Writes memories from real events, scores past decisions, tunes `agents.learned`, condenses old memories.
+  Then `minds.live_through` lets the day change each CEO's inner life (`agents.mind`, the Pydantic model `Mind`) and plans the private
+  hours of the next day. If that fails, the state of the day before stays and the tick goes on.
 * `news.polish(world_id: int, day: int) -> None`: called after hour 23 commits, outside the transaction, only when
   `CHAOS_AI_NEWS` is on. May rewrite article text; must not introduce facts or numbers absent from the linked events.
 

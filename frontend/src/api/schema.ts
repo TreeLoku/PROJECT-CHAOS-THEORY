@@ -972,6 +972,8 @@ export interface components {
             learned: {
                 [key: string]: unknown;
             };
+            /** @description How the CEO feels, what they are after and their private day, worked out by rules every night. Null before the first night */
+            mind: components["schemas"]["Mind"] | null;
             /** Name */
             name: string;
             /** Negotiation Style */
@@ -1047,6 +1049,8 @@ export interface components {
             /** Id */
             id: number;
             latest_decision: components["schemas"]["CityDecision"] | null;
+            /** @description How the CEO feels, what they are after and their private day, worked out by rules every night. Null before the first night */
+            mind: components["schemas"]["Mind"] | null;
             /**
              * Mood
              * @description From the newest good or bad event at the company in the last 6 hours
@@ -1678,6 +1682,24 @@ export interface components {
             /** Next Before */
             next_before: number | null;
         };
+        /** Feeling */
+        Feeling: {
+            /** Ceo */
+            ceo: string;
+            /** Company Id */
+            company_id: number;
+            /** Day */
+            day: number;
+            /** Feeling */
+            feeling: number;
+            /**
+             * Label
+             * @enum {string}
+             */
+            label: "friend" | "friendly" | "neutral" | "rival" | "enemy";
+            /** Why */
+            why: string;
+        };
         /**
          * FinanceDay
          * @description Statement for one closed day: income statement, then the balance sheet at the end of that day.
@@ -1749,6 +1771,35 @@ export interface components {
              * @description Days between points: long ranges are sampled
              */
             stride: number;
+        };
+        /** Goal */
+        Goal: {
+            /** Company Id */
+            company_id: number | null;
+            /** Due Day */
+            due_day: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "reserve" | "debt_free" | "known" | "grow" | "outdo" | "craft" | "ally" | "expand" | "pioneer" | "takeover";
+            /** Label */
+            label: string;
+            /**
+             * Progress
+             * @default 0
+             */
+            progress: number;
+            /** Start Value */
+            start_value: number;
+            /** Started Day */
+            started_day: number;
+            /** Target Value */
+            target_value: number;
+            /** Value */
+            value: number;
+            /** Why */
+            why: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1944,6 +1995,78 @@ export interface components {
             /** Tags */
             tags: unknown[];
         };
+        /**
+         * Mind
+         * @description The state a CEO wakes up with on `day` + 1. Computed by rules, not by a language model.
+         */
+        Mind: {
+            /**
+             * Confidence
+             * @default 55
+             */
+            confidence: number;
+            /**
+             * Considered
+             * @default []
+             */
+            considered: components["schemas"]["Option"][];
+            /**
+             * Day
+             * @default 0
+             */
+            day: number;
+            /**
+             * Energy
+             * @default 75
+             */
+            energy: number;
+            /**
+             * Experience
+             * @description -1..1 per kind of goal: how it went before
+             * @default {}
+             */
+            experience: {
+                [key: string]: number;
+            };
+            /**
+             * Feelings
+             * @default []
+             */
+            feelings: components["schemas"]["Feeling"][];
+            goal: components["schemas"]["Goal"] | null;
+            /**
+             * History
+             * @default []
+             */
+            history: components["schemas"]["PastDay"][];
+            /**
+             * Mood
+             * @default calm
+             * @enum {string}
+             */
+            mood: "cheerful" | "content" | "calm" | "focused" | "confident" | "restless" | "lonely" | "tired" | "worried" | "angry" | "gloomy";
+            needs: components["schemas"]["Needs"];
+            /**
+             * Past Goals
+             * @default []
+             */
+            past_goals: components["schemas"]["PastGoal"][];
+            /**
+             * Stress
+             * @default 30
+             */
+            stress: number;
+            /**
+             * Thoughts
+             * @default []
+             */
+            thoughts: string[];
+            /**
+             * Today
+             * @default []
+             */
+            today: components["schemas"]["Outing"][];
+        };
         /** MoodEvent */
         MoodEvent: {
             /** Id */
@@ -1957,6 +2080,37 @@ export interface components {
             tick: number;
             /** Title */
             title: string;
+        };
+        /**
+         * Needs
+         * @description 0..100, where 100 is satisfied. `company` is the company of other people.
+         */
+        Needs: {
+            /**
+             * Company
+             * @default 60
+             */
+            company: number;
+            /**
+             * Craft
+             * @default 50
+             */
+            craft: number;
+            /**
+             * Novelty
+             * @default 60
+             */
+            novelty: number;
+            /**
+             * Security
+             * @default 60
+             */
+            security: number;
+            /**
+             * Status
+             * @default 50
+             */
+            status: number;
         };
         /** NewsOut */
         NewsOut: {
@@ -1984,6 +2138,45 @@ export interface components {
             /** Next Before */
             next_before: number | null;
         };
+        /**
+         * Option
+         * @description A goal that was weighed at the last choice.
+         */
+        Option: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "reserve" | "debt_free" | "known" | "grow" | "outdo" | "craft" | "ally" | "expand" | "pioneer" | "takeover";
+            /** Label */
+            label: string;
+            /** Score */
+            score: number;
+        };
+        /**
+         * Outing
+         * @description Private time, on the day after `Mind.day`.
+         */
+        Outing: {
+            /**
+             * Activity
+             * @enum {string}
+             */
+            activity: "sleep_in" | "papers" | "run" | "workout" | "coffee" | "early_start" | "early_night" | "hobby" | "read" | "walk" | "dinner" | "drinks" | "show" | "party" | "work_late";
+            /** End Hour */
+            end_hour: number;
+            /**
+             * Place
+             * @description home:ceo:ID, property:ID, arcade:REGION_ID or park:REGION_ID
+             */
+            place: string;
+            /** Reason */
+            reason: string;
+            /** Start Hour */
+            start_hour: number;
+            /** With Company Id */
+            with_company_id: number | null;
+        };
         /** PartnershipOut */
         PartnershipOut: {
             /** End Day */
@@ -1993,6 +2186,39 @@ export interface components {
             partner: components["schemas"]["CompanyRef"];
             /** Start Day */
             start_day: number;
+        };
+        /** PastDay */
+        PastDay: {
+            /** Confidence */
+            confidence: number;
+            /** Day */
+            day: number;
+            /** Energy */
+            energy: number;
+            /**
+             * Mood
+             * @enum {string}
+             */
+            mood: "cheerful" | "content" | "calm" | "focused" | "confident" | "restless" | "lonely" | "tired" | "worried" | "angry" | "gloomy";
+            /** Stress */
+            stress: number;
+        };
+        /** PastGoal */
+        PastGoal: {
+            /** Day */
+            day: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "reserve" | "debt_free" | "known" | "grow" | "outdo" | "craft" | "ally" | "expand" | "pioneer" | "takeover";
+            /** Label */
+            label: string;
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "reached" | "missed" | "dropped";
         };
         /** ProductOut */
         ProductOut: {
