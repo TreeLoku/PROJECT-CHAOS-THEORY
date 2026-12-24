@@ -55,11 +55,17 @@ def get_transactions(
     session: Db, world: LiveWorld, limit: Limit = 50, before: Before = None,
     kind: Keyword = None, company_id: Id | None = None,
 ) -> TransactionPage:
-    payer, payee = aliased(Entity), aliased(Entity)
+    payer, payee, buyer, seller = aliased(Entity), aliased(Entity), aliased(Company), aliased(Company)
     query = (
-        select(Transaction, payer.name, payer.kind, payee.name, payee.kind, Product.name)
+        # An entity keeps its first name, so a company is shown under the name its CEO gave it later.
+        select(
+            Transaction, func.coalesce(buyer.name, payer.name), payer.kind, func.coalesce(seller.name, payee.name), payee.kind,
+            Product.name,
+        )
         .join(payer, payer.id == Transaction.payer_entity_id)
         .join(payee, payee.id == Transaction.payee_entity_id)
+        .outerjoin(buyer, buyer.entity_id == payer.id)
+        .outerjoin(seller, seller.entity_id == payee.id)
         .outerjoin(Product, Product.id == Transaction.product_id)
         .where(Transaction.world_id == world.id)
         .order_by(Transaction.id.desc())

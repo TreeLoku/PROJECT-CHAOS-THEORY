@@ -87,7 +87,7 @@ def get_company(session: Db, world: LiveWorld, company_id: PathId) -> CompanyDet
     today = world.day
 
     owners = session.execute(
-        select(Shareholder.shares, Entity.name, Entity.kind, Company.id)
+        select(Shareholder.shares, func.coalesce(Company.name, Entity.name), Entity.kind, Company.id)
         .join(Entity, Entity.id == Shareholder.holder_entity_id)
         .outerjoin(Company, Company.entity_id == Entity.id)
         .where(Shareholder.company_id == company_id, Shareholder.shares > 0)
