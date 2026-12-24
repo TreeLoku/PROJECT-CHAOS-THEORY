@@ -6,6 +6,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
+from ..agents.minds import Mind
+
 
 def error_type(value: str | None) -> str | None:
     """Stored errors read "Type: message". The message can hold SQL, values or a provider's reply, so it stays in the log."""
@@ -13,6 +15,9 @@ def error_type(value: str | None) -> str | None:
 
 
 ErrorType = Annotated[str | None, BeforeValidator(error_type), Field(description="Kind of error; details are in the server log")]
+
+
+MIND = "How the CEO feels, what they are after and their private day, worked out by rules every night. Null before the first night"
 
 
 class Out(BaseModel):
@@ -470,6 +475,7 @@ class CeoDetail(CeoSummary):
     business_strategy: str
     learned: dict[str, Any] = Field(description="Tendencies tuned by measured outcomes, 0..1")
     actions_by_status: dict[str, int]
+    mind: Mind | None = Field(description=MIND)
 
 
 class MemoryOut(Out):
@@ -808,6 +814,7 @@ class CityCeo(Ref):
     mood: Literal["good", "bad"] | None = Field(description="From the newest good or bad event at the company in the last 6 hours")
     mood_event: MoodEvent | None
     visits: list[Visit] = Field(description="Today's, by hour. Planned at 06:00")
+    mind: Mind | None = Field(description=MIND)
 
 
 class PurchaseItem(BaseModel):

@@ -62,6 +62,33 @@ Each profile has an archetype and six traits, stored in `ceos`. They act in two 
 
 A company fighting for survival makes no visits.
 
+## Inner life
+
+No language model is involved in any of this: it is rules, real events and seeded randomness (`minds.py`, `characters.py`). Every night at
+hour 23 the day changes how each CEO is doing, and in the morning the offline strategist decides from the report **and** that state. A
+Claude provider would get the same state in its prompt.
+
+| Part | What it is | What changes it |
+|---|---|---|
+| Energy, stress, confidence | 0 to 100 | rest, results against the CEO's own ordinary day, debts, setbacks, meetings |
+| Needs | security, status, company of others, novelty, craft | money, rank, evenings with others, launches, quality; each CEO weighs them differently |
+| Mood | one of eleven words | all of the above |
+| Feelings | -100 to 100 about every other CEO | character at first; then deals, visits, undercutting, bids and evenings together |
+| Goal | one of ten kinds, for several days | chosen from the options that fit the CEO's needs, character and experience; reached, missed or dropped |
+| Private time | a morning and an evening | what the CEO loves and lacks; it gives rest, company or an argument |
+
+What it does to the business:
+
+- **Pressure** brings out character (`Character.coping`): one CEO fights with prices, another saves, digs in, looks for a partner or gambles.
+- **Goals** shift reserves, prices, advertising, research and launches, and can take several steps: first a talk, later the offer.
+- **Friends** are not undercut and their offers are judged kindly. An enemy gets the opposite.
+- **Impulses**: now and then a CEO does something unplanned, such as a sale or a stunt, more often when bold, bored or upset. It must be
+  affordable, and the reasoning says that it was an impulse.
+- **Experience**: how a kind of goal went before counts at the next choice.
+
+The state never moves money and never goes around the engine: decisions are checked like all others. When a night fails, it is logged
+and the CEO wakes up as the day before. A world from before migration 0007 starts with empty states and fills them on its next night.
+
 ## Providers
 
 `CHAOS_AI_PROVIDER` chooses who thinks.

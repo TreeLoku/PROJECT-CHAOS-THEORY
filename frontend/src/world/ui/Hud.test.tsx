@@ -35,7 +35,7 @@ const company = (id: number, name: string, ceo: string, change: Partial<Schema<"
 });
 const ceo = (id: number, name: string, change: Partial<Schema<"CityCeo">> = {}): Schema<"CityCeo"> => ({
   id, name, company_id: id, status: "idle", home_region_id: 1, objective: "Own the largest company.",
-  latest_decision: { day: 3, type: "efficiency", summary: "We make less.", source: "mock" }, mood: null, mood_event: null, visits: [], ...change,
+  latest_decision: { day: 3, type: "efficiency", summary: "We make less.", source: "mock" }, mood: null, mood_event: null, visits: [], mind: null, ...change,
 });
 const visit = (id: number, at: number, change: Partial<Schema<"Visit">> = {}): Schema<"Visit"> => ({
   id, kind: "bank", place: "bank", start_tick: 48 + at, end_tick: 49 + at, purpose: `Purpose ${id}.`, status: "planned", outcome: null, other_ceo_id: null, ...change,
@@ -277,4 +277,20 @@ it("draws the markers and the camera it is given", () => {
   const { container } = open();
   expect(container.querySelector("circle[cx='3'][cy='4']")?.getAttribute("fill")).toBe("#d2452f");
   expect(container.querySelector("[transform]")?.getAttribute("transform")).toBe("translate(10 20) rotate(-90)");
+});
+
+it("tells how a CEO feels, what they want and where they will be tonight", () => {
+  const mind: Schema<"Mind"> = {
+    day: 2, mood: "restless", energy: 60, stress: 40, confidence: 50, needs: { security: 50, status: 50, company: 50, novelty: 10, craft: 50 },
+    thoughts: ["I need something new."], considered: [], past_goals: [], history: [], experience: {},
+    goal: { kind: "ally", label: "Work with Sophia", why: "Together we are stronger", company_id: 2, started_day: 2, due_day: 9, start_value: 0, target_value: 1, value: 0, progress: 0 },
+    feelings: [{ company_id: 2, ceo: "Sophia", feeling: 50, label: "friend", why: "We had a good time", day: 2 }],
+    today: [{ start_hour: 19, end_hour: 21, activity: "dinner", place: "arcade:1", with_company_id: 2, reason: "Hungry" }],
+  };
+  open({ ceos: [ceo(1, "Marcus", { mind }), ceo(2, "Sophia")] });
+  act(() => actions.select({ type: "ceo", id: 1 }));
+  expect(screen.getByText("Feels restless")).toBeTruthy();
+  expect(screen.getByText("“I need something new.”")).toBeTruthy();
+  expect(screen.getByText("Work with Sophia")).toBeTruthy();
+  expect(screen.getByText("Goes out for dinner with Sophia")).toBeTruthy();
 });

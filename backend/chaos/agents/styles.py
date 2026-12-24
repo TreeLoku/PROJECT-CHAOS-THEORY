@@ -5,8 +5,7 @@ entry here gets `from_traits`, so new profiles work without touching this file.
 """
 
 from dataclasses import dataclass
-
-from .brief import Persona
+from typing import Any
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,7 +144,7 @@ STYLES: dict[str, Style] = {
 }
 
 
-def from_traits(p: Persona) -> Style:
+def from_traits(p: Any) -> Style:
     risk, new, fight, thrift = (x / 100 for x in (p.risk_tolerance, p.innovation, p.competitiveness, p.financial_discipline))
     tiers = ("premium", "standard") if new > 0.7 else ("economy", "standard") if fight > 0.7 else ("standard",)
     return Style(
@@ -158,7 +157,8 @@ def from_traits(p: Persona) -> Style:
     )
 
 
-def style_of(persona: Persona) -> Style:
+def style_of(persona: Any) -> Style:
+    """`persona` has the traits of a CEO: a Persona or a Ceo row."""
     return STYLES.get(persona.archetype) or from_traits(persona)
 
 

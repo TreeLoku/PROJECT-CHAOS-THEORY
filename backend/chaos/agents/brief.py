@@ -79,3 +79,4 @@ class Brief:
     report: Mapping[str, Any]  # company_reports.content, layout in docs/INTERFACES.md
     memories: tuple[Memory, ...] = ()  # already selected for relevance
     decisions: tuple[PastDecision, ...] = ()  # the last days, oldest first
+    mind: Mapping[str, Any] = field(default_factory=dict)  # minds.Mind as stored; empty before the first night

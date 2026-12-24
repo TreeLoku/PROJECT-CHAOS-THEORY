@@ -11,6 +11,7 @@ Estimates here are the CEO's guesswork; only the engine decides what really happ
 
 import hashlib
 import math
+import random
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -18,6 +19,8 @@ from typing import Any
 
 from ..rng import rng_for
 from .brief import Brief, PastAction, euros
+from .characters import character_of
+from .minds import ENEMY, FRIEND, Mind, adapt
 from .schemas import MAX_ACTIONS
 from .styles import NEW_MARKETS, PRODUCT_NAMES, TIER_WORDS, style_of
 
@@ -27,6 +30,12 @@ TIER_LABOUR = {"economy": 0.80, "standard": 1.0, "premium": 1.30}
 TIER_MATERIAL = {"economy": 0.80, "standard": 1.0, "premium": 1.35}
 SHIFT = 8  # hours
 VISIT_MEMORY = 6  # days that what a CEO saw or heard on a visit still counts
+SERVES = {  # what a CEO can truthfully say brings the goal closer
+    "reserve": ("dismiss", "end_lease", "discontinue_product"), "debt_free": ("repay_loan",), "known": ("launch_marketing",),
+    "grow": ("launch_marketing", "hire", "create_product", "set_production"), "outdo": ("launch_marketing", "invest_research", "create_product"),
+    "craft": ("invest_research",), "ally": ("propose_partnership", "visit_business"), "expand": ("expand_region",),
+    "pioneer": ("create_product", "open_market"), "takeover": ("propose_acquisition",),
+}
 HOUSEHOLD_SPENDING = 28_000.0  # rough daily spending in all categories, used until real sales are published
 
 
@@ -60,7 +69,10 @@ class Sighting:
 class Strategist:
     def __init__(self, brief: Brief):
         self.brief, self.day, self.who = brief, brief.day, brief.persona
-        self.style = style_of(self.who)
+        self.character = character_of(self.who)
+        self.mind = Mind.model_validate(brief.mind) if brief.mind else Mind()
+        self.goal = self.mind.goal
+        self.style = adapt(style_of(self.who), self.character, self.mind) if brief.mind else style_of(self.who)
         self.rng = rng_for(brief.seed, "strategist", brief.day, self.who.name)
         r = brief.report
         self.company, self.finance = r["company"], r["finance"]
@@ -87,6 +99,7 @@ class Strategist:
         self.staff = {s["role"]: s for s in self.ops.get("staff", [])}
         self.targets = {p["id"]: int(p.get("production_target", 0)) for p in self.products}
         self.plans: list[tuple[float, int, dict[str, Any], str, str]] = []
+        self.whim = ""  # said out loud when today holds something nobody planned
 
     # --- helpers ---------------------------------------------------------------------------------------------
 
@@ -130,6 +143,15 @@ class Strategist:
         label = re.escape(f"{tier} {self.markets[market]['name'].lower()}")
         found = re.search(rf"{label}: €([\d.]+), quality (\d+), (\d+) in stock, (\d+) sold today", visit.detail)
         return Sighting(float(found[1]), float(found[2]), int(found[3]), int(found[4])) if found else None
+
+    def feeling(self, company_id: int) -> float:
+        return self.mind.toward(company_id)
+
+    def aims_at(self, company_id: int, *kinds: str) -> bool:
+        return self.goal is not None and self.goal.company_id == company_id and self.goal.kind in kinds
+
+    def pursues(self, *kinds: str) -> bool:
+        return self.goal is not None and self.goal.kind in kinds
 
     @property
     def healthy(self) -> bool:
@@ -324,7 +346,7 @@ class Strategist:
                 target, why = floor, f"{p['name']} sells below what it costs to make."
             elif unmet > 0.2 * (sold + 1) and price < 1.45 * fair:
                 target, why = price * (1.02 + 0.05 * (1 - aggression)), f"{p['name']} sells out, so it can carry a higher price."
-            elif s.undercut and cheapest and 0.75 * price < cheapest < price:
+            elif cheapest and 0.75 * price < cheapest < price:
                 target, why = min(price, match), reason
             elif (cover > 3 and stock > 3) or (m.get("perishable") and made >= 4 and sold < 0.55 * made):
                 target, why = price * (0.97 - 0.05 * aggression), f"{p['name']} is not moving fast enough at {euros(price, 2)}."
@@ -338,15 +360,21 @@ class Strategist:
         """The lowest rival price for the same thing, our answer to it, and why. A visit to the shop can change the answer."""
         offers = []
         for x in self.rivals_in(p["market"]):
+            feeling, id_ = self.feeling(x["company_id"]), x["company_id"]
+            hostile = feeling <= ENEMY or self.aims_at(id_, "outdo", "takeover")
+            if feeling >= FRIEND or not (self.style.undercut or hostile):
+                continue  # nobody starts a price war with a friend, and most people not without a reason
             sight = self.seen(x["company_id"], p["market"], p["tier"]) if x["tier"] == p["tier"] else None
             if x["tier"] == p["tier"] and not (sight and not sight.stock):  # an empty shelf takes no customers away
-                offers.append((num(x["price"]), x["company_name"], sight))
+                offers.append((num(x["price"]), x["company_name"], sight, hostile))
         if not offers:
             return None, 0.0, ""
-        cheapest, _, sight = min(offers, key=lambda o: o[:2])
+        cheapest, _, sight, hostile = min(offers, key=lambda o: o[:2])
         label = self.markets[p["market"]]["name"].lower()
         if sight and num(p["quality"]) >= sight.quality + 10:
             return cheapest, cheapest * 1.04, f"I saw the {label} a rival sells for {euros(cheapest, 2)}. Ours is better, so we stay just above it."
+        if hostile:
+            return cheapest, cheapest * 0.97, f"Someone I want to beat sells {label} for {euros(cheapest, 2)}. Not for long: we go lower."
         return cheapest, cheapest * 0.98, f"A rival sells {label} for {euros(cheapest, 2)}. We go lower."
 
     def _plan_production(self) -> None:
@@ -491,9 +519,10 @@ class Strategist:
     def _plan_new_market(self) -> None:
         fee = num(self.costs.get("new_market_fee"), 2500)
         eager = self.style.novelty + self.who.innovation / 200
+        cadence = 3 if self.pursues("pioneer") else 5
         mine = {p["market"] for p in self.products}
         pioneered = any(int(self.markets[k].get("opened_day", 0) or 0) > 0 for k in mine if k in self.markets)
-        if eager < 0.8 or self.day < 18 or not self.healthy or self.wallet < 1.8 * fee or pioneered or not self.every(5, "pioneer"):
+        if eager < 0.8 or self.day < 18 or not self.healthy or self.wallet < 1.8 * fee or pioneered or not self.every(cadence, "pioneer"):
             return
         taken = {m["name"].lower() for m in self.markets.values()}
         ideas = [(k, n, d) for k in sorted(mine) for n, d in NEW_MARKETS.get(k, ()) if n.lower() not in taken]
@@ -601,13 +630,15 @@ class Strategist:
 
     def _judge(self, p: Mapping[str, Any]) -> tuple[bool, str]:
         trust, value, amount = num(p.get("trust"), 50), max(num(self.company["valuation"]), 1.0), num(p["amount"])
-        sender, deal = p["from_company_name"], self.tendency("deal_appetite")
+        sender, deal, feeling = p["from_company_name"], self.tendency("deal_appetite"), self.feeling(p["from_company_id"])
+        if feeling <= ENEMY and self.healthy:
+            return False, f"{sender} is the last company I want to do business with."
         if p["kind"] == "partnership":
-            score = trust + 45 * self.style.partner + 20 * deal - 25 * self.who.competitiveness / 100 + self.rng.uniform(-8, 8)
+            score = trust + 0.35 * feeling + 45 * self.style.partner + 20 * deal - 25 * self.who.competitiveness / 100 + self.rng.uniform(-8, 8)
             return score >= 58, f"A partnership with {sender} {'fits us' if score >= 58 else 'does not fit us now'}."
         if p["kind"] == "investment":
             stake = amount / (value + amount)
-            limit = 0.08 + 0.3 * deal + (0.25 if not self.healthy else 0.0) - 0.15 * self.style.dividend
+            limit = 0.08 + 0.3 * deal + feeling / 1000 + (0.25 if not self.healthy else 0.0) - 0.15 * self.style.dividend
             fine = stake <= limit and trust > 25
             return fine, f"{sender} offers {euros(amount)} for about {stake:.0%} of the company. {'We can use the capital' if fine else 'Too much of us for too little'}."
         # A founder sells a healthy company only for far more than it is worth on paper.
@@ -628,10 +659,10 @@ class Strategist:
         # A rival that turned us down is left alone for a while.
         live = [c for c in self.rivals if c["status"] in ("active", "distressed") and c["name"] not in open_offers and c.get("markets")]
         mine = {p["market"] for p in self.products}
-        if s.acquire * (0.5 + deal) > 0.3 and self.day > 25 and self.every(20, "buyout"):
+        if s.acquire * (0.5 + deal) > 0.3 and self.day > 25 and self.every(6 if self.pursues("takeover") else 20, "buyout"):
             targets = [c for c in live if num(c["valuation"]) > 0 and self.wallet > 2.2 * num(c["valuation"]) + 1500 and c["name"] not in rebuffed]
             if targets:
-                weak = min(targets, key=lambda c: (c["status"] != "distressed", not mine & set(c["markets"]), num(c["reputation"]), c["name"]))
+                weak = min(targets, key=lambda c: (not self.aims_at(c["id"], "takeover"), c["status"] != "distressed", not mine & set(c["markets"]), num(c["reputation"]), c["name"]))
                 offer = num(weak["valuation"]) * ((0.8 if weak["status"] == "distressed" else 1.5) + 0.8 * deal)
                 if self.spend(offer):
                     self.add(52, "propose_acquisition", f"{weak['name']} would be worth more as part of us.", "deal",
@@ -642,12 +673,14 @@ class Strategist:
             owned = {i["company_name"] for i in self.brief.report.get("investments", [])}
             targets = [c for c in targets if c["name"] not in owned] or targets
             if targets:
-                best = max(targets, key=lambda c: (num(c["reputation"]) + 0.3 * num(c.get("trust"), 50) - 15 * bool(mine & set(c["markets"])), c["name"]))
+                best = max(targets, key=lambda c: (num(c["reputation"]) + 0.3 * num(c.get("trust"), 50) + 0.2 * self.feeling(c["id"]) - 15 * bool(mine & set(c["markets"])), c["name"]))
                 amount = min(0.25 * self.wallet * (0.6 + deal), 0.2 * num(best["valuation"]))
                 if amount >= 200 and self.spend(amount):
                     self.add(44, "propose_investment", f"{best['name']} has a good name and room to grow. We want a share of it.", "deal",
                              company_id=best["id"], amount=payable(amount), message="We believe in what you are building.")
                     return
+        if self._courtship(live, open_offers | rebuffed):
+            return
         if s.partner > 0.15 and self.every(self.courting_days, "ally") and self._room_for_partners():
             allies = {p["company_name"] for p in self.brief.report.get("partnerships", [])}
             options = [c for c in live if c["name"] not in allies | rebuffed and c["status"] == "active"]
@@ -655,9 +688,22 @@ class Strategist:
                 ally = max(options, key=self._appeal)
                 inputs = {k for m in mine if m in self.markets for k in self.markets[m]["recipe"]}
                 theirs = {k for m in ally["markets"] if m in self.markets for k in self.markets[m]["recipe"]}
-                kind = "joint_procurement" if inputs & theirs else "co_marketing"
-                self.add(34 + 12 * s.partner, "propose_partnership", f"{ally['name']} and we can help each other without getting in each other's way.",
-                         "deal", company_id=ally["id"], kind=kind, message="We would like to work together.")
+                self._propose_partnership(ally, "joint_procurement" if inputs & theirs else "co_marketing", 34 + 12 * s.partner,
+                                          f"{ally['name']} and we can help each other without getting in each other's way.")
+
+    def _propose_partnership(self, ally: Mapping[str, Any], kind: str, priority: float, why: str) -> None:
+        self.add(priority, "propose_partnership", why, "deal", company_id=ally["id"], kind=kind, message="We would like to work together.")
+
+    def _courtship(self, live: list[Mapping[str, Any]], not_now: set[str]) -> bool:
+        """The goal is to work with one particular person: first a talk, then the offer."""
+        if not self.goal or self.goal.kind != "ally":
+            return False
+        friend = next((c for c in live if c["id"] == self.goal.company_id and c["name"] not in not_now), None)
+        met = self.recent("visit_business", VISIT_MEMORY, company_id=self.goal.company_id, purpose="network")
+        if friend is None or not met or met.status != "executed" or self.recent("propose_partnership", 6, company_id=self.goal.company_id):
+            return False
+        self._propose_partnership(friend, "co_marketing", 47, f"I have been working towards this: {friend['name']} and we belong together.")
+        return True
 
     @property
     def courting_days(self) -> int:
@@ -672,7 +718,7 @@ class Strategist:
         mine = {p["market"] for p in self.products}
         met = self.recent("visit_business", VISIT_MEMORY, company_id=c["id"], purpose="network")
         known = 15 if met and met.status == "executed" else 0
-        return num(c.get("trust"), 50) - 20 * bool(mine & set(c["markets"])) + known + self.rng.uniform(0, 12), c["name"]
+        return num(c.get("trust"), 50) + 0.4 * self.feeling(c["id"]) - 20 * bool(mine & set(c["markets"])) + known + self.rng.uniform(0, 12), c["name"]
 
     # --- out of the office -----------------------------------------------------------------------------------
 
@@ -682,7 +728,13 @@ class Strategist:
             return
         live = {c["id"]: c for c in self.rivals if c["status"] in ("active", "distressed") and c.get("markets")}
         self._plan_scouting(live)
-        if self.style.partner >= 0.3 and self.healthy and self.every(self.courting_days, "ally", ahead=2):
+        if self.mind.energy < 20:
+            return
+        wanted = self._someone_to_see(live)
+        if wanted:
+            host, why = wanted
+            self.add(24, "visit_business", why, "networking", company_id=host["id"], purpose="network")
+        elif self.style.partner >= 0.3 and self.healthy and self.every(self.courting_days, "ally", ahead=2):
             partners = {p["company_name"] for p in self.brief.report.get("partnerships", [])}
             # With room for a partner, court a new one. Otherwise keep the existing ones warm.
             options = [c for c in live.values() if (c["name"] in partners) != self._room_for_partners()
@@ -691,6 +743,21 @@ class Strategist:
                 host = max(options, key=self._appeal)
                 self.add(22, "visit_business", f"I want to know the people at {host['name']} before we talk business.", "networking",
                          company_id=host["id"], purpose="network")
+
+    def _someone_to_see(self, live: Mapping[int, Mapping[str, Any]]) -> tuple[Mapping[str, Any], str] | None:
+        """The person a goal depends on, or simply a friend when it gets lonely."""
+        def not_lately(company_id: int) -> bool:
+            return company_id in live and not self.recent("visit_business", VISIT_MEMORY, company_id=company_id, purpose="network")
+
+        if self.goal and self.goal.kind == "ally" and self.goal.company_id and not_lately(self.goal.company_id):
+            host = live[self.goal.company_id]
+            return host, f"I want to work with {host['name']}, and that starts with a talk."
+        if self.mind.needs.company < 30 and self.character.sociable >= 0.3:
+            friends = [f for f in self.mind.feelings if f.feeling >= 20 and not_lately(f.company_id)]
+            if friends:
+                best = max(friends, key=lambda f: (f.feeling, f.ceo))
+                return live[best.company_id], f"It has been too quiet. I am going to see {best.ceo}."
+        return None
 
     def _plan_scouting(self, live: Mapping[int, Mapping[str, Any]]) -> None:
         unseen = [
@@ -702,7 +769,7 @@ class Strategist:
         if not unseen or not (alarmed or self.every(round(4 + 16 * (1 - self.style.scout)), "scout")):
             return
         if threats:
-            x, p = min(threats, key=lambda t: (num(t[0]["price"]) / num(t[1]["price"]), t[0]["company_name"], t[0]["name"]))
+            x, p = min(threats, key=lambda t: (self.feeling(t[0]["company_id"]) > ENEMY and not self.aims_at(t[0]["company_id"], "outdo", "takeover"), num(t[0]["price"]) / num(t[1]["price"]), t[0]["company_name"], t[0]["name"]))
             why = f"{x['company_name']} is cheaper than {p['name']}. I want to see what they really offer."
         else:
             x, p = max(unseen, key=lambda t: (num(t[0].get("rating")), t[0]["company_name"], t[0]["name"]))
@@ -719,6 +786,91 @@ class Strategist:
             self.add(25, "set_strategy", f"We lost {euros(-self.profit)} a day this week. {focus['name']} is where we rebuild.", "strategy_change",
                      strategy=f"Stop the losses first: concentrate on {label}, spend less and price for profit. Then return to the plan: {self.who.business_strategy}",
                      goals=["Return to a daily profit", self.who.ambition], focus_market=focus["market"])
+
+    # --- on impulse ------------------------------------------------------------------------------------------
+
+    def _plan_whim(self, crisis: bool) -> None:
+        """Now and then someone does what nobody saw coming. More often when bored or stressed, and never with money that is not there."""
+        rng = rng_for(self.brief.seed, "whim", self.day, self.who.name)
+        m, c = self.mind, self.character
+        if m.energy < 22 and not crisis and rng.random() < 0.5:
+            self.plans = [p for p in self.plans if p[0] >= 80]  # what cannot wait: answers, a first product
+            self.whim = "I am worn out. Whatever can wait, waits."
+            return
+        chance = 0.015 + 0.14 * c.impulse * (0.5 + (100 - m.needs.novelty) / 100 + (0.5 if m.stress >= 65 and c.coping in ("gamble", "fight") else 0))
+        if (crisis and c.coping != "gamble") or not self.products or rng.random() > chance:
+            return
+        options = {"sale": self._whim_sale, "stunt": self._whim_stunt, "bonus": self._whim_bonus, "visit": self._whim_visit,
+                   "offer": self._whim_offer, "wild_product": self._whim_product}
+        for name in rng.sample(c.impulses, len(c.impulses)):
+            if said := options[name](rng):
+                self.whim = said
+                return
+
+    def _whim_sale(self, rng: random.Random) -> str:
+        busy = {a.get("product_id") for _, _, a, _, _ in self.plans if a["type"] in ("set_price", "discontinue_product")}
+        options = [p for p in self.products if p["id"] not in busy and p["market"] in self.markets and num(p.get("stock")) > 3]
+        if not options:
+            return ""
+        p = rng.choice(options)
+        price = max(num(p["price"]) * rng.uniform(0.78, 0.88), self.floor_price(self.markets[p["market"]], p["tier"]))
+        if price >= 0.95 * num(p["price"]):
+            return ""
+        why = f"I felt like giving people a nice day: {p['name']} for {euros(price, 2)}."
+        self.add(59, "set_price", why, "impulse", product_id=p["id"], price=payable(price))
+        return why
+
+    def _whim_stunt(self, rng: random.Random) -> str:
+        budget = rng.uniform(0.04, 0.09) * max(self.wallet, 0)
+        if budget < 60 or not self.spend(budget):
+            return ""
+        idea = rng.choice(["a brass band in front of the shop", "a treasure hunt through the whole city", "our logo in chalk on every square",
+                           "free balloons for everybody", "a race between two of our delivery bikes"])
+        why = f"I woke up with an idea and could not let it go: {idea}."
+        self.add(59, "launch_marketing", why, "impulse", amount=payable(budget), message=f"Look outside today: {idea}!")
+        return why
+
+    def _whim_bonus(self, rng: random.Random) -> str:
+        if not int(self.ops.get("headcount", 0)) or not self.healthy or self.profit <= 0.2 * self.fixed:
+            return ""
+        why = "I looked around the workshop and thought: these people deserve more."
+        self.add(59, "adjust_salaries", why, "impulse", percent=round(rng.uniform(1, 2.5), 1))
+        return why
+
+    def _whim_visit(self, rng: random.Random) -> str:
+        going = any(a["type"] == "visit_business" for _, _, a, _, _ in self.plans)
+        options = [c for c in self.rivals if c["status"] in ("active", "distressed") and c.get("markets")]
+        if going or not options:
+            return ""
+        host = rng.choice(options)
+        purpose = "network" if self.feeling(host["id"]) > 0 else "observe"
+        why = f"I was on my way to work and thought: why not look in at {host['name']}?"
+        self.add(59, "visit_business", why, "impulse", company_id=host["id"], purpose=purpose)
+        return why
+
+    def _whim_offer(self, rng: random.Random) -> str:
+        """Holding out a hand where nobody expects it."""
+        taken = {p["company_name"] for p in self.brief.report.get("partnerships", [])} | {p["to_company_name"] for p in self.brief.report.get("proposals_sent", [])}
+        options = [c for c in self.rivals if c["status"] == "active" and c.get("markets") and c["name"] not in taken]
+        if not options or not self.healthy or any(a["type"] == "propose_partnership" for _, _, a, _, _ in self.plans):
+            return ""
+        other = min(options, key=lambda c: (self.feeling(c["id"]) + rng.uniform(0, 30), c["name"]))
+        why = f"Nobody would expect it from me, so I am offering {other['name']} to work together."
+        self._propose_partnership(other, "co_marketing", 59, why)
+        self.plans[-1] = (*self.plans[-1][:4], "impulse")
+        return why
+
+    def _whim_product(self, rng: random.Random) -> str:
+        if not self.healthy or len(self.products) > self.style.max_products or any(a["type"] == "create_product" for _, _, a, _, _ in self.plans):
+            return ""
+        mine = {p["market"] for p in self.products}
+        options = sorted(set(self.markets) - mine)
+        if not options or not self._launch(market := rng.choice(options), 59):
+            return ""
+        priority, position, action, _, _ = self.plans[-1]
+        why = f"Everybody will say {self.markets[market]['name'].lower()} is not for us. That is exactly why I want it."
+        self.plans[-1] = (priority, position, action, why, "impulse")
+        return why
 
     # --- the decision ----------------------------------------------------------------------------------------
 
@@ -743,15 +895,20 @@ class Strategist:
                 self._plan_dividend()
                 self._plan_visits()
             self._plan_rethink()
+            if self.brief.mind:
+                self._plan_whim(crisis)
         return self._compose()
 
     def _compose(self) -> dict[str, Any]:
-        chosen = sorted(self.plans, key=lambda p: -p[0])[:MAX_ACTIONS]
+        room = MAX_ACTIONS if self.mind.energy >= 25 else 4  # a tired person does what has to be done and goes home
+        chosen = sorted(self.plans, key=lambda p: -p[0])[:room]
         if not chosen:
-            why = "Nothing in today's report calls for a change." if self.products else "We are waiting for a better moment to launch."
+            why = self.whim or "Nothing in today's report calls for a change." if self.products else "We are waiting for a better moment to launch."
             return {"decision_type": "hold", "reasoning_summary": f"{why} {self.style.voice}".strip(), "actions": [],
                     "expected_outcome": "Another day on the same course.", "risk_assessment": "low"}
-        reasons = list(dict.fromkeys(why for _, _, _, why, _ in chosen))[:3]
+        reasons = [r for r in dict.fromkeys([self.whim, *(why for _, _, _, why, _ in chosen)]) if r][:3]
+        if self.goal and any(a["type"] in SERVES.get(self.goal.kind, ()) for _, _, a, _, _ in chosen):
+            reasons = [*reasons[:2], f"It brings me closer to my goal: {self.goal.label[:1].lower()}{self.goal.label[1:]}."]
         # The engine runs actions in the order given, so they go out in the order they were planned.
         actions = [action for _, _, action, _, _ in sorted(chosen, key=lambda p: p[1])]
         return {
@@ -770,6 +927,7 @@ class Strategist:
             "deal": "An agreement that makes both sides stronger.",
             "scouting": "A clearer picture of a rival before our next move.",
             "networking": "A little more trust, which makes a later agreement easier.",
+            "impulse": "No idea. That is what makes it worth doing.",
             "strategy_change": "A clearer direction and fewer distractions.",
             "crisis_response": "Enough cash to keep trading.",
         }[topic]

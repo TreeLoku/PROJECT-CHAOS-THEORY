@@ -10,6 +10,7 @@ Every day (hour 23, inside the tick transaction) `record_day`
   4. turns repeated results into lessons, and condenses what is old into digests.
 """
 
+import logging
 import math
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
@@ -33,7 +34,10 @@ from ..models import (
 from ..sanitize import clean_text
 from ..world.genesis import initial_tendencies
 from .brief import TENDENCIES, Memory, PastAction, PastDecision, euros
+from .minds import Facts, Mind, live_through
 from .schemas import action_adapter
+
+log = logging.getLogger(__name__)
 
 SCORE_WINDOW = 5  # days after a decision before it is judged
 SHORT_DAYS = 10  # short-term memories older than this are condensed
@@ -168,6 +172,7 @@ class _Recorder:
         self.proposals = list(
             s.scalars(select(Proposal).where(Proposal.world_id == wid, Proposal.resolved_day == day).order_by(Proposal.id))
         )
+        self.scores: dict[int, list[float]] = {}  # of the decisions measured today
         self.sells_in: dict[int, set[str]] = defaultdict(set)
         for p in ctx.products.values():
             if p.status == "active":
@@ -395,6 +400,7 @@ class _Recorder:
             self._highlight(agent, d)
         if not scores:
             return
+        self.scores[company.id] = scores
         score = sum(scores) / len(scores)
         signals: dict[str, list[float]] = defaultdict(list)
         for p in self.ctx.products_of(company.id):
@@ -518,6 +524,8 @@ class _Recorder:
                 text = f"{_own(company.name, 60)} was acquired{by} on day {closed}. My time running it is over"
             event = next((e.id for e in self.events if company.id in (e.company_id, e.other_company_id) and e.major), None)
             self.add(agent, "long", "failure" if company.status == "bankrupt" else "relationship", text, 1.0, ["final"], event_id=event)
+        if agent.mind.get("today"):
+            agent.mind = {**agent.mind, "today": []}
         if agent.status != "retired":
             agent.status, agent.status_since = "retired", utcnow()
 
@@ -535,9 +543,35 @@ class _Recorder:
         if self.day % CONDENSE_EVERY == 0:
             self.session.flush()  # the scores just given count too
             self.lessons()
+        self.inner_life()
         for company in self.ctx.live_companies:
             self.condense(company, self.ctx.agents[company.id])
         self.session.flush()
+
+    def inner_life(self) -> None:
+        """How the day felt. It moves no money, so if it fails the CEOs simply wake up as they were."""
+        today = {c: [a for d in ds if d.day == self.day for a in self.actions[d.id]] for c, ds in self.decisions.items()}
+        try:
+            minds = live_through(self.ctx, Facts(self.finances, today, self.events, self.proposals, self.scores))
+        except Exception:
+            log.exception("The CEOs' inner life could not be worked out on day %s", self.day)
+            return
+        for company_id, mind in minds.items():
+            agent = self.ctx.agents[company_id]
+            before = Mind.model_validate(agent.mind or {})
+            agent.mind = mind.model_dump(mode="json")
+            self.diary(agent, before, mind)
+
+    def diary(self, agent: Agent, before: Mind, mind: Mind) -> None:
+        """Of little weight while it is short-term: the state itself is in every prompt, and must not crowd out what the CEO did."""
+        for outing in before.today:
+            if felt := next((f for f in mind.feelings if f.company_id == outing.with_company_id and f.day == self.day and f.why.startswith("We ")), None):
+                self.add(agent, "short", "relationship", f"{felt.why}, {felt.ceo} and I", 0.25, [f"company:{felt.company_id}", "private"])
+        for old in (p for p in mind.past_goals if p.day == self.day):
+            text = {"reached": "I reached my goal", "missed": "I missed my goal", "dropped": "I gave up my goal"}[old.result]
+            self.add(agent, "long", "success" if old.result == "reached" else "failure", f"{text}: {old.label}", 0.7, ["goal", f"goal:{old.kind}"])
+        if mind.goal and mind.goal.started_day == self.day + 1:
+            self.add(agent, "short", "strategy", f"I set myself a goal: {mind.goal.label}. {mind.goal.why}", 0.3, ["goal", f"goal:{mind.goal.kind}"])
 
 
 def record_day(ctx: Context) -> None:

@@ -156,6 +156,8 @@ def user_prompt(brief: Brief, feedback: str | None = None) -> str:
             for d in brief.decisions
         ],
     }
+    if brief.mind:
+        data["your_state_of_mind"] = {k: brief.mind[k] for k in ("mood", "energy", "stress", "confidence", "thoughts", "goal", "feelings") if k in brief.mind}
     ask = (
         f"It is day {brief.day}. Decide what your company does today. your_inclinations (0 to 1, and -1 to 1 per market) "
         "sum up what has worked for you so far; measured_score runs from -1 to 1."

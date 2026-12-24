@@ -37,6 +37,7 @@ class Agent(Base):
     status: Mapped[short] = mapped_column(default="idle")  # idle | thinking | retired
     status_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     learned: Mapped[dict[str, Any]] = mapped_column(default=dict)  # tendencies tuned by measured outcomes
+    mind: Mapped[dict[str, Any]] = mapped_column(default=dict)  # agents.minds.Mind: mood, needs, feelings, goal; {} until the first night
 
 
 class AgentMemory(Base):

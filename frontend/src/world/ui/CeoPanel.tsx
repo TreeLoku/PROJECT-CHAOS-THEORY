@@ -2,6 +2,7 @@ import type { Schema } from "../../api/client.ts";
 import { euros, hour, words } from "../../lib/format.ts";
 import { CeoLink, Choice, CompanyLink, Signed, Status } from "../../ui/bits.tsx";
 import { Button, Facts } from "../../ui/layout.tsx";
+import { closest, outing, Thoughts } from "../../ui/mind.tsx";
 import { hourOf } from "../clock.ts";
 import type { FollowMode } from "../contract.ts";
 import { useNow } from "../people/now.ts";
@@ -77,7 +78,7 @@ export function CeoPanel({ id, state: { city: state }, city, clock, status }: Hu
         )}
         {ceo.mood_event && (
           <p className="mt-2 text-sm">
-            {ceo.mood === "good" ? "In good spirits" : "Worried"} since {moment(ceo.mood_event.tick)}: {ceo.mood_event.title}
+            {ceo.mind ? "On their mind" : ceo.mood === "good" ? "In good spirits" : "Worried"} since {moment(ceo.mood_event.tick)}: {ceo.mood_event.title}
           </p>
         )}
       </div>
@@ -96,6 +97,20 @@ export function CeoPanel({ id, state: { city: state }, city, clock, status }: Hu
               ["Profit, 7 days", <Signed key="p" value={company.profit_7d}>{euros(company.profit_7d)}</Signed>],
             ]}
           />
+        </Section>
+      )}
+      {ceo.mind && (
+        <Section title={`Feels ${ceo.mind.mood}`}>
+          <Thoughts mind={ceo.mind} />
+          <div className="mt-2">
+            <Facts
+              items={[
+                ...(ceo.mind.goal ? [["Personal goal", ceo.mind.goal.label] as [string, string]] : []),
+                ...ceo.mind.today.map((plan): [string, string] => [`${ceo.mind!.day >= state.day ? "Tomorrow, " : ""}${hour(plan.start_hour)}`, outing(ceo.mind!, plan)]),
+                ...closest(ceo.mind, 3).map((f): [string, string] => [f.ceo, words(f.label)]),
+              ]}
+            />
+          </div>
         </Section>
       )}
       <Section title="Current objective">

@@ -26,7 +26,18 @@ from ...models import (
     Visit,
     World,
 )
-from ..deps import Before, Db, Limit, LiveWorld, PathId, company_refs, company_summaries, counts
+from ..deps import (
+    Before,
+    Db,
+    Limit,
+    LiveWorld,
+    PathId,
+    company_refs,
+    company_summaries,
+    counts,
+    mind_of,
+    operating,
+)
 from ..schemas import (
     ActionOut,
     ActionVisit,
@@ -255,6 +266,7 @@ def get_ceo(session: Db, world: LiveWorld, ceo_id: PathId) -> CeoDetail:
     return CeoDetail(
         **dict(summary), background=ceo.background, negotiation_style=ceo.negotiation_style, ambition=ceo.ambition,
         business_strategy=ceo.business_strategy, learned=agent.learned, actions_by_status=counts(actions),
+        mind=mind_of(agent.mind, summary.company.id, operating(session, world)),
     )
 
 

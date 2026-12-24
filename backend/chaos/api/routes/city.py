@@ -30,7 +30,7 @@ from ...models import (
     World,
 )
 from ...money import ZERO
-from ..deps import Db, LiveWorld, company_summaries
+from ..deps import Db, LiveWorld, company_summaries, mind_of, operating
 from ..schemas import (
     CityBrand,
     CityCeo,
@@ -231,8 +231,9 @@ def _ceos(session: Session, world: World, companies: Sequence[Company]) -> list[
             )
         )
     result = []
-    for ceo, status in session.execute(
-        select(Ceo, Agent.status).join(Agent, Agent.ceo_id == Ceo.id).where(Ceo.world_id == world.id).order_by(Ceo.id)
+    open_companies = operating(session, world)
+    for ceo, status, mind in session.execute(
+        select(Ceo, Agent.status, Agent.mind).join(Agent, Agent.ceo_id == Ceo.id).where(Ceo.world_id == world.id).order_by(Ceo.id)
     ):
         company = company_of[ceo.id]
         event = moods.get(company.id)
@@ -243,6 +244,7 @@ def _ceos(session: Session, world: World, companies: Sequence[Company]) -> list[
                 objective=goal or company.strategy or None, latest_decision=decisions.get(company.id),
                 mood=("good" if event.kind in GOOD else "bad") if event else None,
                 mood_event=MoodEvent.model_validate(event) if event else None, visits=visits[ceo.id],
+                mind=mind_of(mind, company.id, open_companies),
             )
         )
     return result

@@ -8,10 +8,12 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
+from chaos.agents.minds import Mind, Outing
 from chaos.api import security
 from chaos.api.app import create_app
 from chaos.db import transaction
 from chaos.models import (
+    Agent,
     Company,
     Customer,
     Employee,
@@ -40,7 +42,7 @@ def test_a_new_world_is_a_city_of_vacant_buildings(client: TestClient, world_id:
     assert city["employed"] + city["unemployed"] == 60
     assert city["properties"] and all(p["company_id"] is None and p["staff"] == 0 for p in city["properties"])
     assert all(c["home_property_id"] is None and c["products"] == [] for c in city["companies"])
-    assert all(c["latest_decision"] is None and c["visits"] == [] for c in city["ceos"])
+    assert all(c["latest_decision"] is None and c["mind"] is None and c["visits"] == [] for c in city["ceos"])
     assert city["purchases"] == city["deliveries"] == city["effects"] == []
 
 
@@ -179,3 +181,25 @@ def test_a_vacated_building_remembers_its_last_company(client: TestClient, world
         building.last_company_id, building.vacated_day = company.id, 4
     shown = next(p for p in client.get("/api/city").json()["properties"] if p["id"] == building.id)
     assert (shown["last_company"], shown["vacated_day"], shown["company_id"]) == ({"id": company.id, "name": company.name}, 4, None)
+
+
+def test_the_inner_life_of_the_ceos_is_shown(client: TestClient, world_id: int) -> None:
+    def out(partner: int | None) -> dict[str, object]:
+        return {"start_hour": 19, "end_hour": 21, "activity": "dinner", "place": "arcade:1", "with_company_id": partner, "reason": "Hungry"}
+
+    with transaction() as session:
+        a, b, c = session.scalars(select(Company).order_by(Company.id).limit(3)).all()
+        ids = a.id, b.id, c.id
+        for company, partner in ((a, b.id), (b, a.id), (c, None)):
+            agent = session.scalars(select(Agent).where(Agent.ceo_id == company.ceo_id)).one()
+            agent.mind = Mind(day=1, mood="angry", thoughts=["Not again."], today=[Outing.model_validate(out(partner))]).model_dump()
+    minds = {x["company_id"]: x["mind"] for x in client.get("/api/city").json()["ceos"]}
+    assert minds[ids[0]]["mood"] == "angry" and minds[ids[0]]["today"][0]["with_company_id"] == ids[1]
+    assert sum(m is None for m in minds.values()) == 9
+    with transaction() as session:  # b closes in the morning, before the evening that was planned
+        company = session.get_one(Company, ids[1])
+        company.status, company.closed_day = "bankrupt", 2
+        ceo_ids = [session.get_one(Company, i).ceo_id for i in ids]
+    minds = {x["company_id"]: x["mind"] for x in client.get("/api/city").json()["ceos"]}
+    assert [len(minds[i]["today"]) for i in ids] == [0, 0, 1]
+    assert [len(client.get(f"/api/ceos/{i}").json()["mind"]["today"]) for i in ceo_ids] == [0, 0, 1]
