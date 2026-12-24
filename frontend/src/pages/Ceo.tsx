@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useParams } from "react-router";
 import { ApiError, type Schema } from "../api/client.ts";
 import { useApi, useFeed } from "../api/hooks.ts";
-import { count, decimal, ncr, words } from "../lib/format.ts";
+import { count, decimal, euros, words } from "../lib/format.ts";
 import { Choice, CompanyLink, Meter, Signed, Status, TextLink } from "../ui/bits.tsx";
 import { Decision } from "../ui/decisions.tsx";
 import { Button, Empty, Facts, Figures, Loaded, LoadOlder, Page, Pane, Panes } from "../ui/layout.tsx";
@@ -83,8 +83,8 @@ function Performance({ ceo }: { ceo: Detail }) {
           detail: `${count(failed)} failed, ${count(rejected)} rejected${pending ? `, ${count(pending)} pending` : ""}`,
         },
         {
-          label: "Company profit, all time", value: <Signed value={company.profit_total}>{ncr(company.profit_total)}</Signed>,
-          detail: company.closed_day === null ? `NCR, valued at ${ncr(company.valuation)}` : "NCR",
+          label: "Company profit, all time", value: <Signed value={company.profit_total}>{euros(company.profit_total)}</Signed>,
+          detail: company.closed_day === null ? `company valued at ${euros(company.valuation)}` : undefined,
         },
       ]}
     />

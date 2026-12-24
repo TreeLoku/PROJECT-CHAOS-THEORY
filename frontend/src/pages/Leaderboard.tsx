@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Schema } from "../api/client.ts";
 import { useApi } from "../api/hooks.ts";
-import { ncr, percent } from "../lib/format.ts";
+import { euros, percent } from "../lib/format.ts";
 import { CeoLink, CompanyLink, Meter, RangeChoice, Signed, Status } from "../ui/bits.tsx";
 import { REST, SERIES, TimeChart, type Point } from "../ui/charts.tsx";
 import { Loaded, Page, Pane, Panes } from "../ui/layout.tsx";
@@ -23,9 +23,9 @@ const COLUMNS: Column<Row>[] = [
       </>
     ),
   },
-  { header: "Valuation", cell: (r) => ncr(r.valuation), sort: (r) => Number(r.valuation), numeric: true },
-  { header: "Net worth", cell: (r) => <Signed value={r.net_worth}>{ncr(r.net_worth)}</Signed>, sort: (r) => Number(r.net_worth), numeric: true },
-  { header: "Profit, 7 days", cell: (r) => <Signed value={r.profit_7d}>{ncr(r.profit_7d)}</Signed>, sort: (r) => Number(r.profit_7d), numeric: true },
+  { header: "Valuation", cell: (r) => euros(r.valuation), sort: (r) => Number(r.valuation), numeric: true },
+  { header: "Net worth", cell: (r) => <Signed value={r.net_worth}>{euros(r.net_worth)}</Signed>, sort: (r) => Number(r.net_worth), numeric: true },
+  { header: "Profit, 7 days", cell: (r) => <Signed value={r.profit_7d}>{euros(r.profit_7d)}</Signed>, sort: (r) => Number(r.profit_7d), numeric: true },
   { header: "Margin, 7 days", cell: (r) => <Signed value={r.margin_7d}>{percent(r.margin_7d)}</Signed>, sort: (r) => r.margin_7d, numeric: true },
   { header: "Market share", cell: (r) => percent(r.market_share), sort: (r) => r.market_share, numeric: true },
   { header: "Satisfaction", cell: (r) => <Meter label="Customer satisfaction" value={r.satisfaction} />, sort: (r) => r.satisfaction, numeric: true },
@@ -73,7 +73,7 @@ function Race({ rows }: { rows: Row[] }) {
               const slot = slots.indexOf(r.company.id);
               return { key: String(r.company.id), name: r.company.name, color: SERIES[slot] ?? REST, quiet: slot === -1 };
             })}
-            format={ncr}
+            format={euros}
             height={300}
           />
         )}

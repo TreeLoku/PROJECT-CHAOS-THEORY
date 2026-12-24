@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Schema } from "../api/client.ts";
 import { useCompanies } from "../api/hooks.ts";
-import { count, ncr, percent, words } from "../lib/format.ts";
+import { count, euros, percent, words } from "../lib/format.ts";
 import { CeoLink, Choice, CompanyLink, Signed, Status, TextLink } from "../ui/bits.tsx";
 import { Empty, Loaded, Page, Pane, Panes } from "../ui/layout.tsx";
 import { Table, type Column } from "../ui/table.tsx";
@@ -29,9 +29,9 @@ export function Closure({ company }: { company: Summary }) {
 
 function Business({ company: c, largest }: { company: Summary; largest: number }) {
   const figures = [
-    ["Cash", ncr(c.cash)],
-    ["Revenue, 7 days", ncr(c.revenue_7d)],
-    ["Profit, 7 days", <Signed value={c.profit_7d}>{ncr(c.profit_7d)}</Signed>],
+    ["Cash", euros(c.cash)],
+    ["Revenue, 7 days", euros(c.revenue_7d)],
+    ["Profit, 7 days", <Signed value={c.profit_7d}>{euros(c.profit_7d)}</Signed>],
     ["Staff", count(c.headcount)],
     ["Products on sale", count(c.active_products)],
     ["Market share", percent(c.market_share)],
@@ -53,9 +53,9 @@ function Business({ company: c, largest }: { company: Summary; largest: number }
         </p>
       )}
       <dl className="mt-auto pt-4">
-        <dt className="narrow text-sm text-muted">Valuation, NCR</dt>
+        <dt className="narrow text-sm text-muted">Valuation</dt>
         <dd>
-          <span className="text-xl font-semibold tabular-nums">{ncr(c.valuation)}</span>
+          <span className="text-xl font-semibold tabular-nums">{euros(c.valuation)}</span>
           <span aria-hidden className="mt-1 block h-1 bg-line">
             <span className="block h-full bg-ink/70" style={{ width: `${largest > 0 ? (Number(c.valuation) / largest) * 100 : 0}%` }} />
           </span>
@@ -86,15 +86,15 @@ const CLOSED: Column<Summary>[] = [
   { header: "What happened", cell: (c) => <Closure company={c} />, className: "min-w-44" },
   { header: "Run by", cell: (c) => <CeoLink ceo={c.ceo} /> },
   { header: "In business", cell: (c) => `Day ${count(c.founded_day)} to ${count(c.closed_day)}`, className: "whitespace-nowrap" },
-  { header: "Revenue, all time", cell: (c) => ncr(c.revenue_total), numeric: true },
-  { header: "Profit, all time", cell: (c) => <Signed value={c.profit_total}>{ncr(c.profit_total)}</Signed>, numeric: true },
+  { header: "Revenue, all time", cell: (c) => euros(c.revenue_total), numeric: true },
+  { header: "Profit, all time", cell: (c) => <Signed value={c.profit_total}>{euros(c.profit_total)}</Signed>, numeric: true },
 ];
 
 const WAITING: Column<Summary>[] = [
   { header: "Company", cell: (c) => <CompanyLink company={c} /> },
   { header: "CEO", cell: (c) => <CeoLink ceo={c.ceo} /> },
   { header: "Status", cell: () => <Status value="waiting" label="Not founded" /> },
-  { header: "Cash to start with, NCR", cell: (c) => ncr(c.cash), numeric: true },
+  { header: "Cash to start with", cell: (c) => euros(c.cash), numeric: true },
 ];
 
 function Directory({ companies, order }: { companies: Summary[]; order: Order }) {
@@ -137,7 +137,7 @@ export function Companies() {
   return (
     <Page
       title="Companies"
-      note={companies.data && `${active} of ${companies.data.length} companies are in business. Amounts are in NCR.`}
+      note={companies.data && `${active} of ${companies.data.length} companies are in business.`}
       actions={
         <div className="flex flex-wrap items-baseline gap-x-4 text-sm">
           <span className="text-muted">Highest first</span>

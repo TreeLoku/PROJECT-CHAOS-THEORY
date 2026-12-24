@@ -8,30 +8,33 @@ const MINUS = "\u2212";
 export const NONE = "\u2013";
 
 const minus = (text: string) => text.replace("-", MINUS);
+/** The sign goes directly before the amount and the minus before the sign: −€1,234. */
+const euro = (text: string) => (text.startsWith("-") ? `${MINUS}€${text.slice(1)}` : `€${text}`);
 const known = (value: unknown): value is Money => value !== null && value !== undefined && Number.isFinite(Number(value));
 
-/** Whole NCR, or compact from a million up. */
-export function ncr(value: Money | null | undefined): string {
+/** Whole euros, or compact from a million up. */
+export function euros(value: Money | null | undefined): string {
   if (!known(value)) return NONE;
   const n = Number(value);
   // `+ 0` turns -0 into 0, so a rounded loss of a few cents does not read as "-0".
-  return minus(Math.abs(n) >= 1e6 ? compact.format(n).toUpperCase() : plain.format(Math.round(n) + 0));
+  return euro(Math.abs(n) >= 1e6 ? compact.format(n).toUpperCase() : plain.format(Math.round(n) + 0));
 }
 
 /** Prices and wages, to the cent. */
 export function price(value: Money | null | undefined): string {
-  return known(value) ? minus(cents.format(Number(value))) : NONE;
+  return known(value) ? euro(cents.format(Number(value))) : NONE;
 }
 
 export function count(value: number | null | undefined): string {
   return known(value) ? minus(plain.format(value)) : NONE;
 }
 
+const short = (value: number) =>
+  Math.abs(value) >= 10_000 ? compact.format(value).toUpperCase() : new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 }).format(value);
+
 /** Chart axes. */
-export function axis(value: number): string {
-  if (Math.abs(value) >= 10_000) return minus(compact.format(value).toUpperCase());
-  return minus(new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 }).format(value));
-}
+export const axis = (value: number): string => minus(short(value));
+export const euroAxis = (value: number): string => euro(short(value));
 
 /** A ratio as a percentage: 0.123 is 12.3%. */
 export function percent(value: number | null | undefined, digits = 1): string {

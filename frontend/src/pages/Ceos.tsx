@@ -1,6 +1,6 @@
 import type { Schema } from "../api/client.ts";
 import { useApi } from "../api/hooks.ts";
-import { count, decimal, ncr } from "../lib/format.ts";
+import { count, decimal, euros } from "../lib/format.ts";
 import { CeoLink, CompanyLink, Meter, Signed, Status } from "../ui/bits.tsx";
 import { Empty, Loaded, Page, Pane, Panes } from "../ui/layout.tsx";
 import { Table, type Column } from "../ui/table.tsx";
@@ -51,9 +51,9 @@ function CompanyState({ company }: { company: Schema<"CompanySummary"> }) {
         <Status value={company.status} />
       </p>
       <p className="narrow mt-1 flex flex-wrap gap-x-4 text-muted tabular-nums">
-        <span>Valuation {ncr(company.valuation)} NCR</span>
+        <span>Valuation {euros(company.valuation)}</span>
         <span>
-          Profit, 7 days <Signed value={company.profit_7d}>{ncr(company.profit_7d)}</Signed> NCR
+          Profit, 7 days <Signed value={company.profit_7d}>{euros(company.profit_7d)}</Signed>
         </span>
       </p>
     </div>
