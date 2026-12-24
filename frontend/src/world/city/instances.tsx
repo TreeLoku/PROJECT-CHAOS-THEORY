@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Color, InstancedMesh, Object3D, type BufferGeometry, type Material } from "three";
+import { useView } from "../store.ts";
 
 export interface Copy {
   x: number;
@@ -10,11 +11,12 @@ export interface Copy {
   colour?: string;
 }
 
-/** Many copies of one shape in a single draw call. */
+/** Many copies of one shape in a single draw call. With low quality only buildings and people cast a shadow. */
 export function Copies({ of, geometry, material, castShadow = true, receiveShadow = true }: {
   of: readonly Copy[]; geometry: BufferGeometry; material: Material; castShadow?: boolean; receiveShadow?: boolean;
 }) {
   const mesh = useRef<InstancedMesh>(null);
+  const high = useView((v) => v.quality === "high");
   useEffect(() => {
     const m = mesh.current;
     if (!m) return;
@@ -33,5 +35,5 @@ export function Copies({ of, geometry, material, castShadow = true, receiveShado
     m.computeBoundingSphere();
   }, [of]);
   if (!of.length) return null;
-  return <instancedMesh key={of.length} ref={mesh} args={[geometry, material, of.length]} castShadow={castShadow} receiveShadow={receiveShadow} raycast={() => null} />;
+  return <instancedMesh key={of.length} ref={mesh} args={[geometry, material, of.length]} castShadow={castShadow && high} receiveShadow={receiveShadow} raycast={() => null} />;
 }

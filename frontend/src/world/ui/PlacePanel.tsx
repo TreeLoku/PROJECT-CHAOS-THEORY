@@ -76,7 +76,7 @@ function Leased({ property, company, state: { city: state }, city, clock, status
             ["CEO", ceo ? <ShowButton key="c" onClick={() => goToCeo(state, city, ceo, readTime(clock, status))}>{ceo.name}</ShowButton> : company.ceo_name],
             ["Business", company.focus_market?.name ?? "Not chosen yet"],
             ["Status", <Status key="s" value={company.established ? company.status : "waiting"} label={company.established ? undefined : "Not founded"} />],
-            ["Employees here", `${count(property.staff)} of ${count(property.capacity)} places`],
+            ["Employees here", property.capacity ? `${count(property.staff)} of ${count(property.capacity)} places` : count(property.staff)],
             ["Employees in the company", count(company.headcount)],
           ]}
         />
