@@ -9,6 +9,7 @@ import { Table, type Column } from "../ui/table.tsx";
 
 type Product = Schema<"ProductOut">;
 type Market = Schema<"MarketOut">;
+type BrandRow = Omit<Schema<"BrandOut">, "price" | "units"> & { price: string | null; units: number | null };
 
 const ALL = "";
 const TIERS = [
@@ -88,10 +89,34 @@ function MarketFigures({ market }: { market: Market }) {
           detail: latest ? `${change(relative(latest.average_price, market.reference_price))} on the reference price of ${price(market.reference_price)}` : "After the first closed day",
         },
         { label: `Company sales${day}`, value: euros(latest?.company_revenue), detail: latest && part(latest.company_revenue) },
-        { label: `Incumbent sales${day}`, value: euros(latest?.incumbent_revenue), detail: latest && part(latest.incumbent_revenue) },
+        { label: `Established brand sales${day}`, value: euros(latest?.incumbent_revenue), detail: latest && part(latest.incumbent_revenue) },
         { label: "Demand", value: percent(market.demand_index, 0), detail: "100% is normal demand" },
       ]}
     />
+  );
+}
+
+const BRANDS: Column<BrandRow>[] = [
+  { header: "Brand", cell: (b) => b.name, sort: (b) => b.name },
+  { header: "Price now", cell: (b) => price(b.price), sort: (b) => (b.price === null ? null : Number(b.price)), numeric: true },
+  { header: "Units, 7 days", cell: (b) => count(b.units), sort: (b) => b.units, numeric: true },
+  { header: "Sales, 7 days", cell: (b) => euros(b.revenue), sort: (b) => Number(b.revenue), numeric: true },
+];
+
+/** What the established competitors sold. Markets that a company opened, and older worlds, only have unnamed ones. */
+export function brandRows(market: Pick<Market, "brands" | "other_brands_revenue">): BrandRow[] {
+  const others = { id: 0, name: "Other established brands", price: null, units: null, revenue: market.other_brands_revenue };
+  return Number(others.revenue) > 0 || market.brands.length === 0 ? [...market.brands, others] : market.brands;
+}
+
+function Brands({ market }: { market: Market }) {
+  return (
+    <Pane
+      title="Established brands" flush
+      note={market.brands.length > 0 ? "Real names, made-up prices and sales. Last 7 closed days, including sales tax." : "Last 7 closed days, including sales tax."}
+    >
+      <Table label={`Established brands in ${market.name}`} rows={brandRows(market)} columns={BRANDS} rowKey={(b) => b.id} />
+    </Pane>
   );
 }
 
@@ -103,18 +128,18 @@ function MarketDetail({ market }: { market: Market }) {
         <Pane title="Competitors" note="Share of company sales, last 7 days" className="lg:max-xl:col-span-2">
           <Competitors market={market} />
         </Pane>
-        <Pane title="Company and incumbent sales" note="Per day">
+        <Pane title="Company and brand sales" note="Per day">
           <TimeChart
             label={`Sales in ${market.name} per day`}
             data={market.history.map((d) => ({ day: d.day, companies: Number(d.company_revenue), incumbents: Number(d.incumbent_revenue) }))}
             series={[
               { key: "companies", name: "Companies", color: SERIES[0] },
-              { key: "incumbents", name: "Incumbents", color: SERIES[1] },
+              { key: "incumbents", name: "Established brands", color: SERIES[1] },
             ]}
             format={euros} zero
           />
         </Pane>
-        <Pane title="Average price" note="Incumbents included">
+        <Pane title="Average price" note="Established brands included">
           <TimeChart
             label={`Average price in ${market.name} per day`}
             data={market.history.map((d) => ({ day: d.day, price: Number(d.average_price), reference: Number(market.reference_price) }))}
@@ -126,6 +151,7 @@ function MarketDetail({ market }: { market: Market }) {
           />
         </Pane>
       </Panes>
+      <Panes><Brands market={market} /></Panes>
     </>
   );
 }
@@ -147,7 +173,7 @@ function Rivals({ markets }: { markets: Market[] }) {
                 ))}
               </ul>
             ) : (
-              <p className="mt-1 text-sm text-muted">Only incumbents sold here</p>
+              <p className="mt-1 text-sm text-muted">Only established brands sold here</p>
             )}
           </li>
         ))}

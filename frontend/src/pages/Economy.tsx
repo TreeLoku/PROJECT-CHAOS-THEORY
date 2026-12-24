@@ -60,7 +60,7 @@ function Holders({ latest }: { latest: Snapshot | null }) {
           ]}
         />
       </div>
-      <p className="mt-3 text-sm text-muted">The total supply is constant. Everyone else means the incumbents, suppliers, founders and the Bank of Novara.</p>
+      <p className="mt-3 text-sm text-muted">The total supply is constant. Everyone else means the established brands, suppliers, founders and the Bank of Novara.</p>
     </Pane>
   );
 }
@@ -216,7 +216,7 @@ const MARKET_COLUMNS: Column<MarketRow>[] = [
   { header: "Reference price", cell: (r) => price(r.market.reference_price), sort: (r) => Number(r.market.reference_price), numeric: true },
   { header: "Above reference", cell: (r) => percent(premium(r)), sort: premium, numeric: true },
   { header: "Company sales", cell: (r) => euros(r.day?.company_revenue), sort: (r) => Number(r.day?.company_revenue), numeric: true },
-  { header: "Incumbent sales", cell: (r) => euros(r.day?.incumbent_revenue), sort: (r) => Number(r.day?.incumbent_revenue), numeric: true },
+  { header: "Established brand sales", cell: (r) => euros(r.day?.incumbent_revenue), sort: (r) => Number(r.day?.incumbent_revenue), numeric: true },
   { header: "Company share", cell: (r) => percent(companyShare(r)), sort: companyShare, numeric: true },
   { header: "Company units", cell: (r) => count(r.day?.units_sold), sort: (r) => r.day?.units_sold, numeric: true },
   { header: "Products on offer", cell: (r) => count(r.day?.products_offered), sort: (r) => r.day?.products_offered, numeric: true },

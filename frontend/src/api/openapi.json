@@ -326,6 +326,43 @@
     "title": "AuditOut",
     "type": "object"
    },
+   "BrandOut": {
+    "description": "An established competitor: a real name, with invented prices and sales.",
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "price": {
+      "description": "Shelf price now",
+      "title": "Price",
+      "type": "string"
+     },
+     "revenue": {
+      "description": "In the last 7 closed days, including sales tax",
+      "title": "Revenue",
+      "type": "string"
+     },
+     "units": {
+      "description": "Sold in the last 7 closed days",
+      "title": "Units",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "price",
+     "units",
+     "revenue"
+    ],
+    "title": "BrandOut",
+    "type": "object"
+   },
    "CeoDetail": {
     "properties": {
      "actions_by_status": {
@@ -2110,6 +2147,14 @@
       "title": "Active Products",
       "type": "integer"
      },
+     "brands": {
+      "description": "Established competitors, best sellers first. Empty in a market that a company opened",
+      "items": {
+       "$ref": "#/components/schemas/BrandOut"
+      },
+      "title": "Brands",
+      "type": "array"
+     },
      "demand_index": {
       "title": "Demand Index",
       "type": "number"
@@ -2166,6 +2211,11 @@
       "title": "Opened Day",
       "type": "integer"
      },
+     "other_brands_revenue": {
+      "description": "Sales of established competitors without a name in the last 7 closed days",
+      "title": "Other Brands Revenue",
+      "type": "string"
+     },
      "quality_weight": {
       "title": "Quality Weight",
       "type": "number"
@@ -2197,7 +2247,9 @@
      "active_products",
      "latest",
      "history",
-     "shares"
+     "shares",
+     "brands",
+     "other_brands_revenue"
     ],
     "title": "MarketOut",
     "type": "object"

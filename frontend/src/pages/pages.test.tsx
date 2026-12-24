@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../App.tsx";
 import { togglePick } from "./Leaderboard.tsx";
+import { brandRows } from "./Marketplace.tsx";
 import { author } from "./News.tsx";
 import { fraction } from "./Settings.tsx";
 
@@ -211,4 +212,12 @@ it("says so when figures on screen could not be refreshed", async () => {
 it("names the newswire as author and says when an AI rewrote the article", () => {
   expect(author({ author: "template" })).toBe("Novara Newswire");
   expect(author({ author: "anthropic" })).toBe("Novara Newswire, rewritten by AI");
+});
+
+it("lists the unnamed brands only where they sold something or no brand has a name", () => {
+  const brand = { id: 7, name: "A", price: "5.00", units: 2, revenue: "10.00" };
+  const names = (brands: (typeof brand)[], other_brands_revenue: string) => brandRows({ brands, other_brands_revenue }).map((b) => b.name);
+  expect(names([brand], "0.00")).toEqual(["A"]);
+  expect(names([brand], "3.00")).toEqual(["A", "Other established brands"]);
+  expect(names([], "0.00")).toEqual(["Other established brands"]);
 });
