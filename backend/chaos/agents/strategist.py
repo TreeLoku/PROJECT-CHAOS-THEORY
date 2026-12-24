@@ -179,7 +179,7 @@ class Strategist:
         # Eleven others are looking for a studio on the same day: where few are free, one may come too late.
         studios = {v["region"]: int(v["count"]) for v in self.public.get("vacant_properties", []) if v["kind"] == "studio"}
         region = max(
-            self.regions.values(),
+            [x for k, x in self.regions.items() if studios.get(k)] or list(self.regions.values()),
             key=lambda x: num(x["population_share"]) * num(x["income_index"]) ** (1.5 if "premium" in self.style.tiers else 0.5)
             / num(x["rent_index"], 1.0) ** (0.2 + 0.6 * frugal) * min(1.0, 0.25 + studios.get(x["key"], 0) / 12) * self.rng.uniform(0.75, 1.25),
         )
