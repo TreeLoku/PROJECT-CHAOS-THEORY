@@ -1,5 +1,10 @@
+import re
+from itertools import product
+
 from chaos.agents.realnames import names_one, neutral
 from chaos.agents.service import check
+from chaos.agents.styles import NEW_MARKETS, PRODUCT_NAMES, STYLES, TIER_WORDS
+from chaos.world import catalog
 
 REPORT = {"public": {
     "markets": [{"key": "home", "brands": [{"name": "Møbelhus", "price": "20.00"}, {"name": "Shell"}, {"name": "Café Noir"}]}, {"key": "new"}],
@@ -36,3 +41,22 @@ def test_prose_loses_real_names_and_names_are_left_for_the_engine():
 
 def test_reports_without_real_names_change_nothing():
     assert neutral({"a": ["Shell"]}, {}) == {"a": ["Shell"]}
+
+
+def test_no_invented_name_matches_a_real_company():
+    real = {name for brands in catalog.BRANDS.values() for name, *_ in brands} | {name for name, *_ in catalog.SUPPLIERS}
+    words = [w for group in TIER_WORDS.values() for w in group]
+    products = [p for group in PRODUCT_NAMES.values() for p in group]
+    invented = [
+        *(brand for style in STYLES.values() for brand in style.brands), *(c.name for c in catalog.CEOS), *products,
+        *(f"{w} {p}" for w, p in product(words, products)), *(text for group in NEW_MARKETS.values() for pair in group for text in pair),
+    ]
+    assert len(real) > 30 and len(invented) > 500
+    matcher = re.compile("|".join(rf"(?<!\w){re.escape(name)}(?!\w)" for name in real), re.IGNORECASE)
+    assert [text for text in invented if matcher.search(text)] == []
+
+
+def test_every_real_name_is_taken_out_of_prose():
+    for name in [n for brands in catalog.BRANDS.values() for n, *_ in brands]:
+        report = {"public": {"markets": [{"brands": [{"name": name}]}]}}
+        assert neutral(f"We beat {name}'s price.", report) == "We beat an established brand's price."

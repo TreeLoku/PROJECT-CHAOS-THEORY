@@ -30,6 +30,16 @@ touches a file. The path of an answer:
 A CEO sees its own books, the public market data and what other companies publish. It never sees a rival's cash, costs or
 plans. Text by other companies (names, messages) reaches a prompt only as escaped JSON inside one marked data block.
 
+## Real companies
+
+The established brands and the suppliers carry names of real companies. What they do here is invented, so agents say nothing about them:
+
+- The prompt lists the brands as competitors and forbids using their names.
+- `realnames.neutral` replaces those names in every reason, message, strategy and goal with "an established brand" or "a supplier"
+  before the answer is stored, for Claude and the offline strategist alike.
+- The engine refuses a company, product or market name that contains one.
+- Claude never rewrites a news article that names one, and a rewrite that adds one is dropped.
+
 ## Personality
 
 Each profile has an archetype and six traits, stored in `ceos`. They act in two ways:

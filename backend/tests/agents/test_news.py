@@ -138,6 +138,25 @@ def test_polish_keeps_only_the_faithful_rewrite(session, world):
     assert (call.category, call.ok, call.input_tokens, call.cost_usd) == ("news", True, 900, Decimal("0.010000"))
 
 
+def test_articles_about_real_companies_are_left_alone(session, world, monkeypatch):
+    monkeypatch.setattr(news, "real_names", lambda *_: frozenset({"Realwood"}))
+    first, second = session.scalars(select(NewsArticle).where(NewsArticle.world_id == world.id).order_by(NewsArticle.id))
+    first.body = original = "Emberline signs a contract with Realwood Ltd."
+    session.commit()
+    seen = []
+
+    class Watching(FakeClaude):
+        def complete(self, system, prompt, *args, **kwargs):
+            seen.append(prompt)
+            return super().complete(system, prompt, *args, **kwargs)
+
+    answer = [{"id": a.id, "headline": "Emberline makes its lamp cheaper", "body": "Oliver now asks €1,012 in Port Solara."} for a in (first, second)]
+    assert news.polish(world.id, 2, settings=settings(), claude=Watching(reply({"articles": answer}))) == 1
+    session.expire_all()
+    assert first.body == original and second.author == "anthropic"
+    assert "Realwood" not in seen[0]
+
+
 def test_polish_is_off_by_default_and_over_budget(session, world):
     claude = FakeClaude(reply(None))
     for off in (settings(ai_news=False), settings(ai_provider="mock"), settings(ai_daily_token_budget=100), settings(ai_total_cost_budget_usd=0)):
