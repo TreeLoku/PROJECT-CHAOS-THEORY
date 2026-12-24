@@ -1,13 +1,13 @@
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import {
-  CanvasTexture, Group, MathUtils, Mesh, MeshBasicMaterial, Object3D, Raycaster, RingGeometry, Sprite, SpriteMaterial, SRGBColorSpace, Vector3, type Intersection, type Quaternion,
+  type Camera, CanvasTexture, Group, MathUtils, Mesh, MeshBasicMaterial, Object3D, Raycaster, RingGeometry, Sprite, SpriteMaterial, SRGBColorSpace, Vector3, type Intersection, type Quaternion,
 } from "three";
 import type { Selection } from "../contract.ts";
 import type { WorldClock } from "../clock.ts";
 import type { PeopleState } from "../data.ts";
 import type { City } from "../layout/map.ts";
-import { actions, getView } from "../store.ts";
+import { actions, getView, type View } from "../store.ts";
 import { Character } from "./character.ts";
 import { costumeOf, Crowd, STRIDE, type Costume, type CrowdAct } from "./crowd.ts";
 import { CEO_LOOKS, ceoColor, type Look } from "./looks.ts";
@@ -85,6 +85,7 @@ class Cast {
   private readonly passers: Passers;
   private readonly founders = new Map<string, Founder>();
   private readonly costumes = new Map<string, Costume>();
+  private readonly tags: { tag: Sprite; x: number; y: number; high: number }[] = [];
   private readonly selectedRing = ring("#f0b23e", 0.95);
   private readonly hoverRing = ring("#e9e4d8", 0.6);
 
@@ -118,7 +119,7 @@ class Cast {
     return costume;
   }
 
-  frame(clock: WorldClock, dt: number, camera: Object3D) {
+  frame(clock: WorldClock, dt: number, camera: Camera) {
     const time = clock.read();
     stage.update(time, dt);
     const view = getView();
@@ -129,7 +130,7 @@ class Cast {
     for (const p of stage.people.values()) {
       if (view.selected?.type === p.kind && view.selected.id === p.id) selected = p;
       if (view.hovered?.type === p.kind && view.hovered.id === p.id) hovered = p;
-      if (p.kind === "ceo") this.showFounder(this.founder(p), dt, eye, view.labels, view.selected?.type === "ceo" && view.selected.id === p.id);
+      if (p.kind === "ceo") this.showFounder(this.founder(p), dt, eye, view, view.selected?.type === "ceo" && view.selected.id === p.id);
       else if (p.placed && (p.state === "walk" || p.state === "still")) {
         const act: CrowdAct = p.act === "walk" && p.speed > RUNNING ? "run" : (CROWD_ACTS[p.act] ?? "stand");
         this.crowd.add({
@@ -140,6 +141,7 @@ class Cast {
     }
     this.passers.frame(this.crowd, time, dt, eye);
     this.crowd.end();
+    this.spread(camera);
     this.place(this.selectedRing, selected);
     this.place(this.hoverRing, hovered === selected ? null : hovered);
     for (const [key, f] of this.founders) {
@@ -150,18 +152,42 @@ class Cast {
     }
   }
 
+  /** Name tags that would cover each other move apart: the farther one goes up. */
+  private spread(camera: Camera) {
+    const taken = this.tags;
+    taken.length = 0;
+    const lens = camera.projectionMatrix.elements;
+    const list = [...this.founders.values()].filter((f) => f.tag.visible);
+    list.sort((a, b) => camera.position.distanceToSquared(a.tag.position) - camera.position.distanceToSquared(b.tag.position));
+    for (const { tag } of list) {
+      const depth = -feet.copy(tag.position).applyMatrix4(camera.matrixWorldInverse).z;
+      if (depth <= 0) continue;
+      const at = near.copy(tag.position).project(camera);
+      // Sizes on screen, in the same units as the projected position. A tag fills about two thirds of its picture.
+      const high = tag.scale.y * lens[5]! * 0.68;
+      const wide = tag.scale.x * lens[0]! * 0.5;
+      let y = at.y;
+      for (const t of taken) if (Math.abs(t.x - at.x) < wide && y < t.y + t.high && y + high > t.y) y = t.y + t.high;
+      taken.push({ tag, x: at.x, y, high });
+      tag.position.y += ((y - at.y) * depth) / lens[5]!;
+    }
+  }
+
   private place(marker: Mesh, p: Person | null) {
     marker.visible = p !== null && p.placed && (p.state === "walk" || p.state === "still");
     if (p) marker.position.set(p.x, 0.035, p.z);
   }
 
-  private showFounder(f: Founder, dt: number, eye: Vector3, labels: boolean, selected: boolean) {
+  private showFounder(f: Founder, dt: number, eye: Vector3, view: View, selected: boolean) {
     const { person: p, character, tag } = f;
     const outside = p.placed && (p.state === "walk" || p.state === "still");
     character.mesh.visible = outside;
     const distance = Math.hypot(p.x - eye.x, eye.y - 1, p.z - eye.z);
     const top = p.state === "ride" ? 2.3 : p.state === "inside" ? 5 : (p.act === "sit" ? 1.42 : 1.95) * character.look.build.height;
-    tag.visible = p.placed && (selected || (labels && (outside ? distance < 420 : distance < 160)));
+    // From above the tags help to find people. In the street only those nearby count, and who is followed close up needs none.
+    const above = view.mode === "city";
+    const followed = view.mode === "follow" && view.follow?.id === p.id && view.follow.mode === "close" && outside;
+    tag.visible = p.placed && !followed && (selected || (view.labels && distance < (above ? (outside ? 420 : 160) : outside ? 40 : 0)));
     if (tag.visible) {
       tag.position.set(p.x, top, p.z);
       const scale = MathUtils.lerp(0.062, 0.046, MathUtils.smoothstep(distance, 60, 300)) * (selected ? 1.12 : 1);
@@ -173,6 +199,7 @@ class Cast {
     mesh.position.set(p.x, 0, p.z);
     mesh.rotation.y = p.heading;
     mesh.castShadow = distance < 140;
+    character.detail(distance);
     if (distance > 260 && !selected) return;
     if (f.act !== p.act) {
       f.from.copy(f.shown);

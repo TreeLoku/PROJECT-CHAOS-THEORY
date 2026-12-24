@@ -73,7 +73,8 @@ export class MeshBuilder {
   constructor(readonly detail = 1) {}
 
   segments(n: number, least = 3) {
-    return Math.max(least, Math.round(n * this.detail));
+    // Seen from very far, even the least a shape needs up close is too much.
+    return Math.max(this.detail < 0.1 ? Math.max(Math.min(least, 3), Math.ceil(least * 0.6)) : least, Math.round(n * this.detail));
   }
 
   get vertices() {

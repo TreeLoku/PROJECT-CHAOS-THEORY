@@ -197,11 +197,12 @@ export class Stage {
     const seat = place.seats[p.id % Math.max(1, place.seats.length)];
     const nearby = seat && Math.hypot(seat.at[0] - place.door.at[0], seat.at[1] - place.door.at[1]) < 25;
     // Sitting down and getting up takes a walk, so it is decided per half hour and not per gesture.
-    const sits = !step.visit && nearby && trait(p.id, 40 + (Math.floor(time * 2) % 48)) < 0.4;
+    // Good or bad news is taken standing up.
+    const sits = !step.visit && !this.news(p, time) && nearby && trait(p.id, 40 + (Math.floor(time * 2) % 48)) < 0.4;
     if (sits) {
       [t.x, t.z] = seat.at;
       t.heading = seat.heading;
-      t.act = mood ?? "sit";
+      t.act = "sit";
       return;
     }
     const spot = place.standing[(1 + (p.id % 3)) % Math.max(1, place.standing.length)] ?? place.door;
@@ -212,9 +213,14 @@ export class Stage {
 
   /** Good or bad news shows for a few seconds at a time, as long as the simulation says it is fresh. */
   private moodAct(p: Person, time: Hours): Act | null {
+    const mood = this.news(p, time);
+    if (!mood) return null;
+    return (this.seconds + p.seed) % 26 < 6 ? (mood === "good" ? "celebrate" : "badnews") : null;
+  }
+
+  private news(p: Person, time: Hours): "good" | "bad" | null {
     const ceo = this.ceos.get(p.id);
-    if (!ceo?.mood || !ceo.mood_event || time - ceo.mood_event.tick > 7) return null;
-    return (this.seconds + p.seed) % 26 < 6 ? (ceo.mood === "good" ? "celebrate" : "badnews") : null;
+    return ceo?.mood && ceo.mood_event && time - ceo.mood_event.tick <= 7 ? ceo.mood : null;
   }
 
   private move(p: Person, t: Target, dt: number, moving: boolean) {

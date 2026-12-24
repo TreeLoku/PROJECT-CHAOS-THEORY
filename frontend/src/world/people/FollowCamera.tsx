@@ -2,6 +2,8 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { MathUtils, Vector3 } from "three";
 import type { FollowMode, Point, Pose } from "../contract.ts";
+import { furnish } from "../city/Furniture.tsx";
+import { plantTrees } from "../city/Nature.tsx";
 import type { City } from "../layout/map.ts";
 import type { Lot } from "../layout/plan.ts";
 import { useView } from "../store.ts";
@@ -10,10 +12,18 @@ import { stage } from "./stage.ts";
 const { damp, euclideanModulo, smoothstep } = MathUtils;
 const turnTo = (from: number, to: number) => euclideanModulo(to - from + Math.PI, Math.PI * 2) - Math.PI;
 
+const PLANTER = 1.9;
+
 /** The buildings, sorted into squares, to keep the camera out of them. */
 export class Walls {
   private readonly squares = new Map<string, Lot[]>();
-  constructor(lots: readonly Lot[]) {
+  private readonly posts = new Map<string, Point[]>();
+  /** `posts` are the thin things in the street: lamps and trees. */
+  constructor(lots: readonly Lot[], posts: readonly Point[] = []) {
+    for (const at of posts) {
+      const key = `${Math.round(at[0] / 8)}:${Math.round(at[1] / 8)}`;
+      this.posts.set(key, [...(this.posts.get(key) ?? []), at]);
+    }
     for (const lot of lots) {
       if (lot.kind === "garden") continue;
       const [x, z] = [lot.front[0] - (Math.sin(lot.heading) * lot.depth) / 2, lot.front[1] - (Math.cos(lot.heading) * lot.depth) / 2];
@@ -32,6 +42,8 @@ export class Walls {
           const [ox, oz] = [Math.sin(lot.heading), Math.cos(lot.heading)];
           const deep = -(dx * ox + dz * oz);
           const aside = Math.abs(dx * oz - dz * ox);
+          // By the corners of many front walls stand planters and crates; they hide a person as well as a wall does.
+          if (deep < 0 && deep > -1.8 && Math.abs(aside - lot.width / 2 + 1.2) < 0.7) return PLANTER;
           if (deep > -room && deep < lot.depth + room && aside < lot.width / 2 + room) return lot.floors * 3.3 + 1.5;
         }
       }
@@ -39,10 +51,18 @@ export class Walls {
     return 0;
   }
 
+  private post(x: number, z: number): boolean {
+    const [cx, cz] = [Math.round(x / 8), Math.round(z / 8)];
+    for (let i = cx - 1; i <= cx + 1; i += 1) {
+      for (let j = cz - 1; j <= cz + 1; j += 1) if (this.posts.get(`${i}:${j}`)?.some((p) => Math.hypot(p[0] - x, p[1] - z) < 0.42)) return true;
+    }
+    return false;
+  }
+
   /** How far one can go from a point in a direction before a wall is in the way, up to `far`. */
-  free(from: Vector3, x: number, y: number, z: number, far: number): number {
+  free(from: Vector3, x: number, y: number, z: number, far: number, posts = false): number {
     for (let d = 0.6; d < far; d += 0.35) {
-      if (from.y + y * d < this.heightAt([from.x + x * d, from.z + z * d])) return Math.max(0.9, d - 0.35);
+      if (from.y + y * d < this.heightAt([from.x + x * d, from.z + z * d]) || (posts && this.post(from.x + x * d, from.z + z * d))) return Math.max(0.9, d - 0.35);
     }
     return far;
   }
@@ -50,10 +70,11 @@ export class Walls {
   /**
    * The smallest turn away from `around` that gives a free view of at least four fifths of `far`, or else the turn with the freest
    * one. `now` is the turn in use; it is kept while it still works, so the camera does not swing between two good places.
+   * Lamps and trees count only when asked: walking past them, one sees them go by.
    * `first` is tried before the others: the same view from the other side.
    */
-  dodge(from: Vector3, around: number, rise: number, far: number, now: number, first = 0): number {
-    const clear = (turn: number) => this.free(from, Math.sin(around + turn), rise, Math.cos(around + turn), far);
+  dodge(from: Vector3, around: number, rise: number, far: number, now: number, first = 0, posts = false): number {
+    const clear = (turn: number) => this.free(from, Math.sin(around + turn), rise, Math.cos(around + turn), far, posts);
     if (Math.abs(now) > 0.05 && clear(now) >= far * 0.8 && clear(0) < far) return now;
     let best = 0;
     let most = 0;
@@ -101,7 +122,7 @@ interface Rig {
 export function FollowCamera({ map }: { map: City }) {
   const { camera, gl } = useThree();
   const follow = useView((view) => (view.mode === "follow" ? view.follow : null));
-  const walls = useMemo(() => new Walls(map.plan.lots), [map]);
+  const walls = useMemo(() => new Walls(map.plan.lots, [...furnish(map.plan).lamp, ...plantTrees(map.plan)].map(({ x, z }): Point => [x, z])), [map]);
   const rig = useRef<Rig>({ id: null, mode: "close", heading: 0, angle: 0, distance: 5, height: 2.2, look: 1.4, dodge: 0, aside: 0, checked: 0, focus: new Vector3(), time: 0 });
   const hand = useRef({ turn: 0, tilt: 0, zoom: 1, dragging: false, rested: 0 });
   const scratch = useMemo(() => ({ goal: new Vector3(), eye: new Vector3(), focus: new Vector3() }), []);
@@ -177,7 +198,7 @@ export function FollowCamera({ map }: { map: City }) {
     const reach = Math.hypot(away, rise);
     if (r.time - r.checked > 0.3 || r.checked < 0) {
       r.checked = r.time;
-      r.aside = pose.state === "inside" || h.dragging ? 0 : walls.dodge(focus, straight, Math.tan(pitch), reach, r.aside, partner ? turnTo(shot.angle, -shot.angle) : 0);
+      r.aside = pose.state === "inside" || h.dragging ? 0 : walls.dodge(focus, straight, Math.tan(pitch), reach, r.aside, partner ? turnTo(shot.angle, -shot.angle) : 0, pose.state === "still");
     }
     r.dodge += turnTo(r.dodge, r.aside) * (1 - Math.exp(-dt * 1.8));
     const around = straight + r.dodge;

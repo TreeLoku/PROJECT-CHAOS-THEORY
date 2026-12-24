@@ -71,7 +71,7 @@ describe("a CEO's day", () => {
       const steps = days.get(ceo.id)!;
       wholeDay(steps, 48);
       for (const visit of ceo.visits) {
-        const there = steps.find((s) => s.visit?.id === visit.id && s.doing === "visit");
+        const there = steps.find((s) => s.visit?.id === visit.id && s.doing !== "travel");
         expect(there).toMatchObject({ place: visit.place, end: visit.end_tick });
         expect(there!.start).toBeLessThan(visit.start_tick + 0.5);
       }
@@ -82,9 +82,13 @@ describe("a CEO's day", () => {
     for (const guest of state.city.ceos) {
       for (const visit of guest.visits.filter((v) => v.other_ceo_id !== null)) {
         const middle = visit.start_tick + 0.7;
-        const host = stepAt(days.get(visit.other_ceo_id!)!, middle)!;
-        expect(host).toMatchObject({ doing: "host", place: visit.place, other: guest.id });
-        expect(stepAt(days.get(guest.id)!, middle)!.place).toBe(visit.place);
+        const [mine, theirs] = [guest.id, visit.other_ceo_id!].map((id) => stepAt(days.get(id)!, middle)!) as [Step, Step];
+        expect(mine).toMatchObject({ place: visit.place, other: visit.other_ceo_id });
+        expect(theirs).toMatchObject({ place: visit.place, other: guest.id });
+        // One of them receives the other, and it is the one whose building it is.
+        expect([mine.doing, theirs.doing].sort()).toEqual(["host", "visit"]);
+        const owner = state.city.properties.find((p) => `property:${p.id}` === visit.place)!.company_id;
+        expect(mine.doing).toBe(owner === guest.company_id ? "host" : "visit");
       }
     }
   });
