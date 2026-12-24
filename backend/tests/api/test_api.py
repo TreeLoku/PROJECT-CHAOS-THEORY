@@ -7,7 +7,7 @@ from decimal import Decimal
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from chaos import config
@@ -19,6 +19,8 @@ from chaos.models import (
     Agent,
     AgentDecision,
     AuditLog,
+    Brand,
+    BrandDay,
     Company,
     CompanyFinance,
     DecisionAction,
@@ -26,6 +28,7 @@ from chaos.models import (
     Event,
     JournalEntry,
     Market,
+    MarketPrice,
     NewsArticle,
     NewsArticleEvent,
     Product,
@@ -185,6 +188,33 @@ def test_news_lists_its_sources(client: TestClient, world_id: int) -> None:
     item = client.get("/api/news").json()["items"][0]
     assert [e["title"] for e in item["events"]] == ["The Republic of Novara opens its free market"]
     assert client.get(f"/api/news/{item['id']}").json() == item
+
+
+def test_established_brands_show_their_price_and_the_last_seven_closed_days(client: TestClient, world_id: int) -> None:
+    with transaction() as session:
+        food, energy = (session.scalars(select(Market).where(Market.key == key)).one() for key in ("food", "energy"))
+        first, second, third = session.scalars(select(Brand).where(Brand.market_id == food.id).order_by(Brand.id)).all()
+        first.price_factor, food.reference_price = 1.5, Decimal("10.00")
+        world = session.get(World, world_id)
+        assert world
+        world.price_level = 1.1
+        for day in range(1, 9):
+            add_day(session, world_id, day)
+            session.add(MarketPrice(
+                world_id=world_id, market_id=food.id, day=day, average_price=10, units_sold=0, company_revenue=0,
+                incumbent_revenue=100, products_offered=0, demand_index=1.0, concentration=0.0,
+            ))
+        for brand, day, units, revenue in ((first, 1, 9, 90), (first, 2, 2, 30), (second, 8, 4, 44), (second, 9, 5, 55)):
+            session.add(BrandDay(world_id=world_id, brand_id=brand.id, day=day, units_sold=units, revenue=revenue))
+        session.execute(delete(Brand).where(Brand.market_id == energy.id))
+        names = second.name, first.name, third.name
+    markets = {m["key"]: m for m in client.get("/api/economy/markets").json()}
+    brands = markets["food"]["brands"]
+    # Days 2 to 8 are the last seven closed ones: day 1 is too old and day 9 is still going on.
+    assert [(b["name"], b["units"], Decimal(b["revenue"])) for b in brands] == [(names[0], 4, 44), (names[1], 2, 30), (names[2], 0, 0)]
+    assert brands[1]["price"] == "16.50"
+    assert Decimal(markets["food"]["other_brands_revenue"]) == 700 - 74
+    assert markets["energy"]["brands"] == []
 
 
 def test_marketplace_shows_only_products_on_sale(client: TestClient, world_id: int) -> None:

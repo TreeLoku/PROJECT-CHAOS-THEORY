@@ -409,21 +409,21 @@ def negotiate_supplier(ctx: Context, company: Company, act: a.NegotiateSupplier)
         select(Event).where(Event.company_id == company.id, Event.kind == "contract_ended", Event.day > ctx.day - CONTRACT_PAUSE)
     )
     if any(e.data.get("supplier_id") == supplier.id for e in broken):
-        raise Refused(f"{supplier.name} remembers the volume you promised and did not buy", failed=True)
+        raise Refused("the supplier remembers the volume you promised and did not buy", failed=True)
     volume = min(1.0, act.daily_volume / supplier.daily_capacity * 4)
     commitment = min(1.0, act.term_days / 60)
     standing = (company.reputation - 50) / 100
     ceiling = supplier.flexibility * (6 + 12 * volume + 5 * commitment + 4 * standing)
     ceiling += ctx.rng("negotiation", ctx.ceos[company.ceo_id].name, supplier.name).uniform(-1.5, 1.5)
     if act.discount_pct > ceiling:
-        raise Refused(f"{supplier.name} declined {act.discount_pct:.0f}%", failed=True)
+        raise Refused(f"the supplier declined {act.discount_pct:.0f}%", failed=True)
     contract = SupplierContract(
         world_id=ctx.world.id, company_id=company.id, supplier_id=supplier.id, discount_pct=round(act.discount_pct, 2),
         daily_volume=act.daily_volume, start_day=ctx.day, end_day=ctx.day + act.term_days,
     )
     ctx.session.add(contract)
     ctx.contracts.append(contract)
-    ctx.event("supply_contract", "deal", f"{company.name} signs with {supplier.name}",
+    ctx.event("supply_contract", "deal", f"{company.name} signs a supply contract for {ctx.resources[supplier.resource_id].name.lower()}",
               f"A {act.term_days}-day contract at {act.discount_pct:.0f}% below list price.", company=company)
     return f"contract signed at {act.discount_pct:.0f}% discount"
 

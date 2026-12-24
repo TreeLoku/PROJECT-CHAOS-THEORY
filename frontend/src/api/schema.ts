@@ -766,6 +766,31 @@ export interface components {
             /** Id */
             id: number;
         };
+        /**
+         * BrandOut
+         * @description An established competitor: a real name, with invented prices and sales.
+         */
+        BrandOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /**
+             * Price
+             * @description Shelf price now
+             */
+            price: string;
+            /**
+             * Revenue
+             * @description In the last 7 closed days, including sales tax
+             */
+            revenue: string;
+            /**
+             * Units
+             * @description Sold in the last 7 closed days
+             */
+            units: number;
+        };
         /** CeoDetail */
         CeoDetail: {
             /** Actions By Status */
@@ -1369,6 +1394,11 @@ export interface components {
         MarketOut: {
             /** Active Products */
             active_products: number;
+            /**
+             * Brands
+             * @description Established competitors, best sellers first. Empty in a market that a company opened
+             */
+            brands: components["schemas"]["BrandOut"][];
             /** Demand Index */
             demand_index: number;
             /** Description */
@@ -1388,6 +1418,11 @@ export interface components {
             opened_by: components["schemas"]["Ref"] | null;
             /** Opened Day */
             opened_day: number;
+            /**
+             * Other Brands Revenue
+             * @description Sales of established competitors without a name in the last 7 closed days
+             */
+            other_brands_revenue: string;
             /** Quality Weight */
             quality_weight: number;
             /** Reference Price */

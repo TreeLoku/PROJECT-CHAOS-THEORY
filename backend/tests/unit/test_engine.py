@@ -725,3 +725,16 @@ def test_a_market_opened_by_a_ceo_has_no_brands(bench):
 
 def test_a_loss_is_written_with_the_minus_before_the_euro_sign():
     assert (euros(Decimal("-1234.4")), euros(Decimal(20))) == ("-€1,234", "€20")
+
+
+def test_a_supply_contract_makes_news_without_naming_the_real_supplier(bench):
+    company = bench.found()
+    ctx = bench.ctx
+    supplier = next(s for s in ctx.suppliers if ctx.resources[s.resource_id].key == "grain")
+    row = bench.act(company, {"type": "negotiate_supplier", "supplier_id": supplier.id, "discount_pct": 1, "daily_volume": 200, "term_days": 30})[0]
+    assert row.status == "executed", row.detail
+    production.review_contracts(bench.at(9, 0))
+    bench.session.flush()
+    events = bench.session.scalars(select(Event).where(Event.kind.in_(["supply_contract", "contract_ended"]))).all()
+    assert [e.kind for e in events] == ["supply_contract", "contract_ended"]
+    assert not any(supplier.name in e.title + e.description for e in events)
