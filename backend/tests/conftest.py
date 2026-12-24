@@ -5,6 +5,7 @@ allowed to create databases. Only databases this run creates, named `novara_test
 """
 
 import os
+import sys
 from collections.abc import Iterator
 from itertools import count
 from pathlib import Path
@@ -18,6 +19,7 @@ from sqlalchemy.orm import Session
 from chaos import config, db
 
 BACKEND = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).parent))  # shared helpers: invariants.py, reckless_ceo.py
 SERVER = make_url(os.environ.get("CHAOS_TEST_DATABASE_URL", "postgresql+psycopg://chaos:chaos@localhost:5432/postgres"))
 PREFIX = f"novara_test_{os.getpid()}"
 WORLD_SEED = 7
