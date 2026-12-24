@@ -27,6 +27,7 @@ ACCOUNT_TYPES = {
     "goodwill": "asset",
     "wages_payable": "liability",
     "tax_payable": "liability",
+    "tax_overdue": "liability",
     "accounts_payable": "liability",
     "loans_payable": "liability",
     "capital": "equity",
