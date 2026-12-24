@@ -142,6 +142,20 @@ def test_what_people_do_to_each_other_is_felt(lab):
     assert next(f.why for f in after[1].feelings if f.company_id == a.id) == f"{marcus} tried to buy my company"
 
 
+@pytest.mark.parametrize("status", ["executed", "rejected", "failed"])
+def test_malformed_actions_leave_the_night_alone(lab, session, caplog, status):
+    nights(lab, 1)
+    junk = [[1], {"id": 1}, "1", None, 1.5, 10**30]
+    lab.decide(0, 2, *((kind, {"company_id": x, "product_id": x, "purpose": x, "amount": x})
+                       for kind in ("visit_business", "propose_acquisition", "set_price", "propose_partnership") for x in junk),
+               *(("visit_business", {"company_id": x, "purpose": "network"}) for x in junk))
+    session.flush()
+    session.execute(text("update decision_actions set status = :s"), {"s": status})
+    session.expire_all()
+    assert all(m.day == 2 for m in nights(lab, 1, start=2))
+    assert "inner life" not in caplog.text
+
+
 def test_a_goal_is_reached_missed_and_learned_from(lab):
     nights(lab, 1)
     first, second = lab.agents[:2]
