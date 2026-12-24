@@ -11,3 +11,4 @@ dist/
 *.log
 quality/runs/
 .DS_Store
+*.tsbuildinfo
