@@ -15,6 +15,7 @@ from the pause, speed and step controls an administrator already has.
 | Delivery vans | booked purchases of materials, one van per supplier and buyer, in the hour of the booking |
 | Smoke above a factory | its company produced something today |
 | CEOs, their trips and residents with a name | `visits`, jobs, shifts and purchases; see `frontend/src/world/people` |
+| Shoppers | booked purchases. Somebody who bought in several shops in one hour is seen in the shop where they spent most, so not every purchase is acted out. |
 | Clock, daylight, clock on the city hall | the tick, with the time until the next one filled in |
 | **Scenery:** other cars, trees, boats, walkers without a name | nothing in the books; cannot be selected. The number of cars follows how many residents are on their way to or from work. |
 
@@ -27,7 +28,7 @@ The page does not show house moves, population growth or founders who start agai
 2. `layout/plan.ts` turns those places into streets, blocks and addresses. It is a pure function of the regions, properties, suppliers and
    residents, so every browser and every reload draws the same city. The names of the types are in `contract.ts`.
 3. `layout/navigation.ts` finds the way over pavements and crossings, and over the correct side of the road for vehicles. Trips of more than
-   230 m go by car.
+   120 m go by car.
 4. `clock.ts` fills the time between two ticks. Hour N on the screen is what the worker booked in tick N, so the picture never runs ahead
    of the books. Pause, speed and step follow the simulation.
 5. `city/` draws: one mesh per block with colours in its corners, instances for everything that repeats, one sheet with all the lettering, and a sky that lights
@@ -48,7 +49,7 @@ Three.js is in its own file that is loaded only on `/world`; the other pages do 
 | 10D | Following a CEO | Follow from the list, the panel, the scene and `/world?ceo=ID`; close and cinematic camera; stop returns to the city. The panel agrees with what the CEO is doing. |
 | 10E | Autonomous activities | Every trip of a CEO comes from a row in `visits`, and starts and ends at its hour. Purchases and deliveries on screen exist in the ledger. |
 | 10F | Living city | Day and night, commuting, traffic, sales, deliveries and events follow the simulated hour. Search, minimap, districts, population, employment and events are in the interface. |
-| 10G | Optimisation and polish | At most 300 draw calls and 2.5 million triangles in any view of a city of 600. Memory is flat over a long run and after leaving and reopening the page. The low quality setting works on a machine without a fast graphics card. |
+| 10G | Optimisation and polish | At most 300 draw calls and 2.5 million triangles in any view of a city of 600. Memory is flat over a long run and after leaving and reopening the page, measured on the production build (React keeps old pages in memory during development). The low quality setting works on a machine without a fast graphics card. |
 
 Which criteria are met is in [DEVELOPMENT_STATUS.md](../DEVELOPMENT_STATUS.md).
 
