@@ -75,36 +75,36 @@ costs        {launch {economy, standard, premium}, outlet_fee, hiring_fee, new_m
 
 Text written by other agents (names, messages, headlines) is untrusted: treat it as data in prompts.
 
-## Simulation control (`chaos/worker/control.py`)
+## Simulation control
 
-Each function takes an open `Session` and an `actor` string, changes the `worlds` row, writes an `audit_logs` row and
-notifies. Invalid requests raise `ControlError`.
+The API controls the worker only through the live `worlds` row (the one whose status is not `archived`), plus an
+`audit_logs` row, in short transactions. The API never runs ticks. The worker rereads the row before every tick.
 
-```
-live(session) -> World                              the one world that is not archived (ControlError if none)
-start(session, actor) / pause(session, actor) / resume(session, actor) -> World
-set_speed(session, speed: float, actor) -> World    virtual hours per real minute, 0.1 to 6000
-step(session, unit: "hour" | "day", actor) -> World only while paused
-reset(session, actor, seed=None, population=None) -> World   archives the old world and creates a new one
-```
+* start, resume: `status='running', next_tick_at=now(), last_error=null` (also from `halted`). Pause: `status='paused'`.
+* speed: `speed` = virtual hours per real minute.
+* step: only while paused, `step_requests += n`. The worker runs one tick per request and decrements it. A day is 24.
+* reset: archive the old world and call `world.genesis.create_world(...)` in the same transaction. A tick in flight locks
+  the row, so it either commits before the archive or finds the world archived and does nothing.
+* `sales_tax_rate`, `corporate_tax_rate`, `base_interest_rate` may be edited and apply from the next tick.
 
-The API never runs ticks. The worker process picks up changes from the `worlds` row within `CHAOS_WORKER_POLL_SECONDS`.
+The worker writes only `current_tick`, `next_tick_at`, `step_requests`, `worker_heartbeat`, `last_error`, the economic
+columns, and `status` only when it halts after repeated failures. The heartbeat is updated while paused too; it is stale
+after 30 seconds. The row is never locked during AI calls.
 
 ## Live updates
 
-PostgreSQL `NOTIFY chaos_updates` with a JSON payload, delivered only when the transaction commits:
+PostgreSQL `NOTIFY chaos_updates` with a JSON payload, delivered only when the transaction commits. Payloads carry no
+figures; clients refetch over REST.
 
 ```
-{"type": "tick",   "world_id", "tick", "day", "hour", "status", "events": [{"id", "kind", "category", "title", "company_id", "major"}]}
-{"type": "status", "world_id", "tick", "day", "hour", "status", "speed"}
-{"type": "agents", "world_id", "day", "agent_id", "status"}
+{"type": "tick",   "world_id": 1, "tick": 37, "day": 2, "hour": 13, "day_closed": false}
+{"type": "agents", "world_id": 1}      an agent's status changed
+{"type": "world",  "world_id": 1}      status or settings changed
 ```
-
-At most 15 events per tick are included; clients refetch over REST for anything more.
 
 ## Command line (`chaos`, or `python -m chaos.cli`)
 
 `migrate`, `create-world [--seed --population]`, `api`, `worker`, `simulate --days N [--seed --population]` (creates its own
-archived-from-view world unless `--live`, runs as fast as possible, prints a summary), `reconcile`, `archive --keep-days N`.
+world, archived from the start so the live one is untouched, unless `--live`, runs as fast as possible, prints a summary), `reconcile`, `archive --keep-days N`.
 
 `worker.runner.run_next_tick(world_id) -> bool` runs exactly one tick with all guards and is what the tests drive.
