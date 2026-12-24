@@ -18,6 +18,7 @@ from collections.abc import Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import replace
+from decimal import Decimal
 from typing import Any
 
 from pydantic import ValidationError
@@ -138,7 +139,9 @@ def _record_call(session: Session, world_id: int, agent_id: int, day: int, reply
         AiCall(
             world_id=world_id, agent_id=agent_id, day=day, category="ceo", provider=reply.provider, model=reply.model[:120],
             ok=not problem, error=clean_text(problem, MAX_TEXT) or None, input_tokens=reply.input_tokens,
-            output_tokens=reply.output_tokens, cost_usd=reply.cost_usd, latency_ms=reply.latency_ms,
+            output_tokens=reply.output_tokens, cache_read_tokens=reply.cache_read_tokens,
+            cache_write_tokens=reply.cache_write_tokens, cost_usd=reply.cost_usd, usage_estimated=reply.usage_estimated,
+            latency_ms=reply.latency_ms,
         )
     )
 
@@ -152,8 +155,9 @@ def _ask_model(provider: CeoProvider, brief: Brief, agent_id: int, world_id: int
                 return None, None, problem or "AI budget reached"
             reply = _timed(provider, brief, feedback)
             decision, problem = check(reply.data, brief.report) if reply.data is not None else (None, reply.error or "no answer")
-            with transaction() as session:
-                _record_call(session, world_id, agent_id, brief.day, reply, problem)
+            if reply.sent:
+                with transaction() as session:
+                    _record_call(session, world_id, agent_id, brief.day, reply, problem)
         if decision:
             return decision, reply, ""
         if not reply.retryable:
@@ -171,13 +175,13 @@ def _notify(session: Session, world_id: int) -> None:
 
 def _store(
     session: Session, world_id: int, company_id: int, agent_id: int, day: int, decision: CeoDecision, reply: Reply,
-    used_fallback: bool, problem: str,
+    source: str, problem: str,
 ) -> None:
     row = AgentDecision(
         world_id=world_id, agent_id=agent_id, company_id=company_id, day=day, status="pending",
         decision_type=decision.decision_type, reasoning_summary=decision.reasoning_summary,
         expected_outcome=decision.expected_outcome, risk_assessment=decision.risk_assessment, provider=reply.provider,
-        model=reply.model[:120], used_fallback=used_fallback, error=clean_text(problem, MAX_TEXT) or None, latency_ms=reply.latency_ms,
+        model=reply.model[:120], source=source, used_fallback=source == "fallback", error=clean_text(problem, MAX_TEXT) or None, latency_ms=reply.latency_ms,
     )
     session.add(row)
     session.flush()
@@ -215,6 +219,28 @@ def load_brief(session: Session, company_id: int, day: int) -> tuple[int, Brief]
     )
 
 
+def _standing_plan(session: Session, agent_id: int, brief: Brief, every: int) -> AgentDecision | None:
+    """The last real decision, when today is not a thinking day and nothing calls for a new one."""
+    company, finance = brief.report.get("company") or {}, brief.report.get("finance") or {}
+    urgent = (
+        company.get("status") != "active" or company.get("established") is False or Decimal(str(finance.get("unpaid_obligations") or 0)) > 0
+        or brief.report.get("proposals_received")
+    )
+    if every <= 1 or urgent:
+        return None
+    last = session.scalar(
+        select(AgentDecision).where(AgentDecision.agent_id == agent_id, AgentDecision.day < brief.day, AgentDecision.source == "ai")
+        .order_by(AgentDecision.day.desc()).limit(1)
+    )
+    return last if last and brief.day - last.day < every else None
+
+
+def _keep_to(plan: AgentDecision) -> CeoDecision:
+    return CeoDecision.model_validate({
+        **HOLD, "reasoning_summary": f"Keeps to the plan of day {plan.day}: {plan.reasoning_summary}"[:MAX_TEXT], "expected_outcome": plan.expected_outcome,
+    })
+
+
 def _decide_offline(brief: Brief) -> tuple[CeoDecision, Reply, str]:
     reply = _timed(MockCeoProvider(), brief, None)
     decision, problem = check(reply.data, brief.report) if reply.data is not None else (None, reply.error or "no answer")
@@ -231,22 +257,31 @@ def _decide(world_id: int, company_id: int, day: int, provider: CeoProvider | No
             agent_id, brief = load_brief(session, company_id, day)
             decision, reply, problem = _decide_offline(brief)
             _record_call(session, world_id, agent_id, day, reply, problem)
-            _store(session, world_id, company_id, agent_id, day, decision, reply, False, problem)
+            _store(session, world_id, company_id, agent_id, day, decision, reply, "mock", problem)
         return
     with transaction() as session:
         agent_id, brief = load_brief(session, company_id, day)
+        if standing := _standing_plan(session, agent_id, brief, get_settings().ceo_think_every_days):
+            plan = Reply(standing.provider, standing.model, None)
+            _store(session, world_id, company_id, agent_id, day, _keep_to(standing), plan, "cached", "")
+            return
         agent = session.get_one(Agent, agent_id)
         agent.status, agent.status_since = "thinking", utcnow()
         _notify(session, world_id)
     decided, answer, problem = _ask_model(provider, brief, agent_id, world_id, budget, attempts)
     if decided and answer:
         with transaction() as session:
-            _store(session, world_id, company_id, agent_id, day, decided, answer, False, "")
+            _store(session, world_id, company_id, agent_id, day, decided, answer, "ai", "")
+        return
+    log.warning("No usable AI decision for %s on day %s: %s", brief.persona.name, day, problem)
+    if get_settings().ai_fallback == "hold":
+        with transaction() as session:
+            _store(session, world_id, company_id, agent_id, day, CeoDecision.model_validate(HOLD), Reply("none", "none", None), "fallback", problem)
         return
     decision, reply, offline_problem = _decide_offline(brief)
     with transaction() as session:
         _record_call(session, world_id, agent_id, day, reply, offline_problem)
-        _store(session, world_id, company_id, agent_id, day, decision, reply, True, "; ".join(filter(None, [problem, offline_problem])))
+        _store(session, world_id, company_id, agent_id, day, decision, reply, "fallback", "; ".join(filter(None, [problem, offline_problem])))
 
 
 def configured_provider(settings: Settings) -> CeoProvider | None:

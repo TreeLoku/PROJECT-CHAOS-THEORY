@@ -1,12 +1,13 @@
 """Claude as a provider, through the official SDK. No network access happens until a decision is asked for."""
 
 import json
+import random
 import re
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from decimal import Decimal
-from typing import Any
+from typing import Any, NamedTuple
 
 import anthropic
 import httpx2
@@ -25,7 +26,9 @@ FALLBACK_MODELS = {
     "claude-sonnet-5-6", "claude-sonnet-5-5",
 }
 NO_EFFORT_MODELS = {"claude-haiku-4-5"}
-TRANSPORT_RETRIES = 1
+FIRST_WAIT, LONGEST_WAIT = 4.0, 60.0  # seconds between tries when the API is busy
+NO_KEY = "no API key is set (CHAOS_ANTHROPIC_API_KEY)"
+_NEVER_CONNECTED = (httpx2.ConnectError, httpx2.ConnectTimeout)
 _KEY = re.compile(r"sk-ant-[\w-]+")
 
 
@@ -34,9 +37,11 @@ class ClaudeJson:
 
     name = "anthropic"
 
-    def __init__(self, settings: Settings, client: anthropic.Anthropic | None = None):
+    def __init__(self, settings: Settings, client: anthropic.Anthropic | None = None, sleep: Callable[[float], None] = time.sleep):
+        self._base_url = settings.anthropic_base_url
+        self._sleep, self._patience = sleep, settings.ai_retry_seconds
         secret = settings.anthropic_api_key
-        self._key = secret.get_secret_value() if secret else None
+        self._key = (secret.get_secret_value().strip() if secret else "") or None
         self._timeout = settings.ai_timeout_seconds
         self._client = client
         self._lock = threading.Lock()
@@ -47,6 +52,9 @@ class ClaudeJson:
     ) -> Reply:
         """`system` goes from most to least shared; each part ends a cacheable prefix. Never raises."""
         started = time.monotonic()
+        if self._key is None and self._client is None:
+            # Said here, because the SDK would go looking for credentials that were meant for something else.
+            return Reply(self.name, model, None, error=NO_KEY, retryable=False, sent=False)
         try:
             constrained = model not in self._without_format
             try:
@@ -78,7 +86,7 @@ class ClaudeJson:
         with self._lock:
             if self._client is None:
                 self._client = anthropic.Anthropic(
-                    api_key=self._key, timeout=self._timeout, max_retries=TRANSPORT_RETRIES
+                    api_key=self._key, base_url=self._base_url, timeout=self._timeout, max_retries=0  # `_patiently` does it
                 )
         output_config: dict[str, Any] = {} if model in NO_EFFORT_MODELS else {"effort": effort}
         if constrained:
@@ -94,12 +102,33 @@ class ClaudeJson:
         }
         if output_config:
             request["output_config"] = output_config
+        client = self._client
         if model in FALLBACK_MODELS:
-            return self._client.beta.messages.create(betas=[FALLBACK_BETA], fallbacks="default", **request)
-        return self._client.messages.create(**request)
+            return self._patiently(lambda: client.beta.messages.create(betas=[FALLBACK_BETA], fallbacks="default", **request))
+        return self._patiently(lambda: client.messages.create(**request))
+
+    def _patiently(self, send: Callable[[], Any]) -> Any:
+        """Tries again while the API is busy or unreachable, none of which is billed. Twelve CEOs asking at once easily pass
+        the rate limit of a new account. A call that timed out is not repeated: it may have been billed."""
+        waited, wait = 0.0, FIRST_WAIT
+        while True:
+            try:
+                return send()
+            except anthropic.APIStatusError as error:
+                if error.status_code != 429 and error.status_code < 500:
+                    raise
+                pause = max(wait, _retry_after(error))
+                if waited + pause > self._patience:
+                    raise
+            except anthropic.APIConnectionError as error:
+                if not isinstance(error.__cause__, _NEVER_CONNECTED) or waited + wait > self._patience:
+                    raise
+                pause = wait
+            self._sleep(pause * random.uniform(1.0, 1.2))  # spread, so that waiting CEOs do not all return at once
+            waited, wait = waited + pause, min(2 * wait, LONGEST_WAIT)
 
     def _read(self, message: Any, model: str, started: float) -> Reply:
-        tokens_in, tokens_out, cost = _usage(message, model)
+        used = _usage(message, model)
         error, data = None, None
         if message.stop_reason != "end_turn":
             category = getattr(getattr(message, "stop_details", None), "category", None)
@@ -111,29 +140,29 @@ class ClaudeJson:
                 error = "the answer was not a JSON object"
         return Reply(
             provider=self.name, model=message.model or model, data=data, error=error,
-            input_tokens=tokens_in, output_tokens=tokens_out, cost_usd=cost, latency_ms=_since(started),
+            input_tokens=used.input, output_tokens=used.output, cache_read_tokens=used.cache_read,
+            cache_write_tokens=used.cache_write, cost_usd=used.cost, latency_ms=_since(started),
         )
 
     def _abandoned(self, error: Exception, system: Sequence[str], user: str, schema: dict[str, Any], max_tokens: int) -> tuple[int, int]:
-        """Tokens to assume for a call whose answer never arrived. It may still be billed, so the worst case counts, once
-        per attempt. A connection that was never made cost nothing."""
-        if isinstance(error.__cause__, httpx2.ConnectError | httpx2.ConnectTimeout):
+        """Tokens to assume for a call whose answer never arrived. It may still be billed, so the worst case counts.
+        A connection that was never made cost nothing."""
+        if isinstance(error.__cause__, _NEVER_CONNECTED):
             return 0, 0
         characters = sum(map(len, system)) + len(user) + len(json.dumps(schema))
-        attempts = 1 + TRANSPORT_RETRIES
-        return attempts * (characters // 2), attempts * max_tokens
+        return characters // 2, max_tokens
 
     def _failure(self, model: str, started: float, reason: str, error: Exception, assumed: tuple[int, int] = (0, 0)) -> Reply:
-        # The SDK has already retried what a retry can fix.
+        # What waiting can fix has been retried already.
         tokens_in, tokens_out = assumed
         return Reply(
             input_tokens=tokens_in, output_tokens=tokens_out,
             cost_usd=call_cost(model, input_tokens=0, cache_write=tokens_in, output_tokens=tokens_out),
-            provider=self.name, model=model, data=None, error=self._scrub(f"{reason}: {error}"), retryable=False,
+            usage_estimated=tokens_in > 0, provider=self.name, model=model, data=None, error=self.scrub(f"{reason}: {error}"), retryable=False,
             latency_ms=_since(started),
         )
 
-    def _scrub(self, text: str) -> str:
+    def scrub(self, text: str) -> str:
         if self._key:
             text = text.replace(self._key, "[key]")
         return " ".join(_KEY.sub("[key]", text).split())[:300]
@@ -166,20 +195,29 @@ def _without_nulls(action: Any) -> Any:
     return {k: v for k, v in action.items() if not (v is None and k in optional)}
 
 
-def _usage(message: Any, model: str) -> tuple[int, int, Decimal]:
+class _Used(NamedTuple):
+    input: int
+    output: int
+    cache_read: int
+    cache_write: int
+    cost: Decimal
+
+
+def _usage(message: Any, model: str) -> _Used:
     """Totals over every model that ran: a refusal fallback bills each at its own rate."""
     usage = message.usage
     runs = [r for r in getattr(usage, "iterations", None) or [] if hasattr(r, "input_tokens")] or [usage]
-    tokens_in, tokens_out, cost = 0, 0, Decimal(0)
+    tokens_in, tokens_out, cache_read, cache_write, cost = 0, 0, 0, 0, Decimal(0)
     for run in runs:
         read, write = run.cache_read_input_tokens or 0, run.cache_creation_input_tokens or 0
         tokens_in += run.input_tokens + read + write
         tokens_out += run.output_tokens
+        cache_read, cache_write = cache_read + read, cache_write + write
         cost += call_cost(
             getattr(run, "model", None) or message.model or model, input_tokens=run.input_tokens,
             output_tokens=run.output_tokens, cache_read=read, cache_write=write,
         )
-    return tokens_in, tokens_out, cost
+    return _Used(tokens_in, tokens_out, cache_read, cache_write, cost)
 
 
 def _parse_object(text: str) -> dict[str, Any] | None:
@@ -191,6 +229,13 @@ def _parse_object(text: str) -> dict[str, Any] | None:
     except (ValueError, RecursionError):
         return None
     return data if isinstance(data, dict) else None
+
+
+def _retry_after(error: anthropic.APIStatusError) -> float:
+    try:
+        return max(0.0, float(error.response.headers.get("retry-after", 0)))
+    except ValueError:
+        return 0.0
 
 
 def _since(started: float) -> int:

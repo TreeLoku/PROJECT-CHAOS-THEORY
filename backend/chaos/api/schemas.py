@@ -113,6 +113,8 @@ class AiSettings(BaseModel):
     ceo_effort: str
     news_effort: str
     ai_news: bool
+    ceo_think_every_days: int = Field(description="1 is a new decision every virtual day")
+    ai_fallback: str = Field(description="What a CEO does when its AI request fails: mock or hold")
     max_output_tokens: int
     timeout_seconds: float
     max_attempts: int
@@ -382,6 +384,31 @@ class ActionOut(BaseModel):
     detail: str
 
 
+Source = Literal["ai", "mock", "cached", "fallback"]
+
+
+class AiUsage(BaseModel):
+    """Real requests to an AI provider. Assumed figures belong to requests that timed out: the provider reported no usage,
+    so a worst case is held against the budget. They are never part of the actual figures."""
+
+    requests: int
+    failed: int
+    input_tokens: int = Field(description="Reported by the provider, cached tokens included")
+    output_tokens: int
+    cache_read_tokens: int
+    cache_write_tokens: int
+    cost_usd: Decimal = Field(description="Reported tokens at list prices")
+    latency_ms: int = Field(description="All requests together")
+    assumed_requests: int
+    assumed_tokens: int
+    assumed_cost_usd: Decimal
+
+
+class DecisionUsage(AiUsage):
+    provider: str
+    model: str
+
+
 class DecisionOut(Out):
     id: int
     ceo: CeoRef
@@ -394,7 +421,9 @@ class DecisionOut(Out):
     risk_assessment: str
     provider: str
     model: str
-    used_fallback: bool
+    source: Source = Field(description="ai: a real model answered. mock: the offline strategist, as configured. "
+                                       "cached: the CEO kept to its last real decision. fallback: real AI failed or had no budget")
+    usage: DecisionUsage | None = Field(description="Null when no real AI was asked, so there is nothing to report")
     error: ErrorType
     latency_ms: int
     outcome_score: float | None
@@ -457,30 +486,35 @@ class AgentOut(BaseModel):
     status_since: datetime | None
     last_decision_day: int | None
     last_decision_status: str | None
+    last_decision_source: Source | None
     last_latency_ms: int | None
 
 
-class ProviderUsage(BaseModel):
+class ProviderUsage(DecisionUsage):
+    category: str
+
+
+class AiMode(BaseModel):
+    """Who takes the decisions now, judged by the configuration and by what the last requests did."""
+
+    mode: Literal["mock", "no_key", "budget_reached", "failing", "waiting", "active"]
     provider: str
     model: str
-    category: str
-    calls: int
-    failures: int
-    input_tokens: int
-    output_tokens: int
-    cost_usd: Decimal
-    average_latency_ms: float
+    think_every_days: int
+    fallback: str
+    last_error: ErrorType
 
 
 class AgentActivityOut(BaseModel):
     agents: list[AgentOut]
     decisions_by_status: dict[str, int]
     actions_by_status: dict[str, int]
-    fallback_decisions: int
-    usage: list[ProviderUsage]
-    tokens_today: int
+    ai: AiMode
+    decisions_by_source: dict[Source, int]
+    total: AiUsage = Field(description="Every real AI request of this world. The offline strategist is not one")
+    usage: list[ProviderUsage] = Field(description="The same per model and purpose")
+    tokens_today: int = Field(description="What counts for the budget: actual plus assumed")
     daily_token_budget: int
-    cost_total_usd: Decimal
     total_cost_budget_usd: float
     recent_decisions: list[DecisionOut]
 
@@ -666,3 +700,170 @@ class LeaderboardOut(BaseModel):
     day: int
     last_closed_day: int | None
     rows: list[LeaderboardRow]
+
+
+# --- the city ------------------------------------------------------------------------------------------------
+
+Place = Annotated[str, Field(description="property:ID, supplier:ID, arcade:REGION_ID, bank or city_hall")]
+Hour = Annotated[int, Field(description="On the scale of current_tick: virtual hours since the start")]
+
+
+class CityProperty(Out):
+    id: int
+    region_id: int
+    kind: Literal["studio", "workshop", "factory", "outlet"]
+    name: str
+    capacity: int
+    daily_rent: Decimal
+    company_id: int | None = Field(description="Null while the building is vacant")
+    leased_day: int | None
+    last_company: Ref | None = Field(description="Who left this building last. Null until the simulation records it")
+    vacated_day: int | None
+    staff: int
+
+
+class CityProduct(BaseModel):
+    id: int
+    name: str
+    market: MarketRef
+    price: Decimal
+    stock: int
+    sold_today: int
+
+
+class CityCompany(CompanyRef):
+    ceo_id: int
+    ceo_name: str
+    established: bool
+    home_property_id: int | None = Field(description="Where the CEO works: the oldest leased building in the home region that is not an outlet")
+    production_property_id: int | None = Field(description="The largest leased building that is not an outlet")
+    focus_market: MarketRef | None
+    headcount: int
+    valuation: Decimal
+    revenue_7d: Decimal
+    profit_7d: Decimal
+    founded_day: int | None
+    closed_day: int | None
+    produced_today: int
+    stock_units: int
+    sold_today: int
+    products: list[CityProduct]
+
+
+class CitySupplier(Ref):
+    resource: str
+    region_id: int
+    sold_today: int
+
+
+class CityBrand(Ref):
+    market: MarketRef
+    units_sold_today: int
+
+
+class CityDecision(BaseModel):
+    day: int
+    type: str
+    summary: str
+    source: Source
+
+
+class MoodEvent(Out):
+    id: int
+    tick: Hour
+    kind: str
+    title: str
+
+
+class Visit(BaseModel):
+    id: int
+    kind: str
+    place: Place
+    start_tick: Hour
+    end_tick: Hour
+    purpose: str
+    status: Literal["planned", "under_way", "completed", "cancelled"]
+    outcome: str | None = Field(description="What the simulation did, null until the visit is completed")
+    other_ceo_id: int | None
+
+
+class CityCeo(Ref):
+    company_id: int
+    status: str
+    home_region_id: int | None = Field(description="Null until the CEO has chosen where to start")
+    objective: str | None = Field(description="The first goal of the company, or else its strategy")
+    latest_decision: CityDecision | None
+    mood: Literal["good", "bad"] | None = Field(description="From the newest good or bad event at the company in the last 6 hours")
+    mood_event: MoodEvent | None
+    visits: list[Visit] = Field(description="Today's visits and later ones. Empty as long as the simulation records none")
+
+
+class PurchaseItem(BaseModel):
+    product_id: int
+    product: str
+    quantity: int
+
+
+class CityPurchase(BaseModel):
+    tick: Hour
+    customer_id: int
+    place: Place | None = Field(description="Null if the seller has no building left")
+    company_id: int | None = Field(description="Null for the established brands, which share the arcade of the region")
+    amount: Decimal
+    items: list[PurchaseItem] = Field(description="Empty for the established brands: only the total is recorded")
+
+
+class CityDelivery(BaseModel):
+    id: int
+    tick: Hour
+    supplier_id: int
+    company_id: int
+    place: Place | None
+    resource: str
+    quantity: int
+    amount: Decimal
+
+
+class CityEffect(Out):
+    id: int
+    kind: str
+    title: str
+    region_id: int | None
+    market_id: int | None
+    end_day: int
+
+
+class CityOut(BaseModel):
+    """What the 3D world shows: who is where, and why. Always the state at the end of `tick`."""
+
+    tick: Hour
+    day: int
+    hour: int
+    population: int
+    employed: int
+    unemployed: int
+    active_companies: int
+    regions: list[RegionOut]
+    properties: list[CityProperty]
+    companies: list[CityCompany]
+    suppliers: list[CitySupplier]
+    brands: list[CityBrand]
+    ceos: list[CityCeo]
+    purchases: list[CityPurchase] = Field(description="Of the current virtual hour and the one before")
+    deliveries: list[CityDelivery] = Field(description="Materials bought today")
+    effects: list[CityEffect] = Field(description="World events in force")
+
+
+class Resident(BaseModel):
+    id: int = Field(description="The customer id")
+    name: str
+    segment: str
+    region_id: int
+    employer: Literal["company", "general", "government"] | None = Field(description="general: the established brands")
+    company_id: int | None
+    role: str | None
+    salary: Decimal | None
+    workplace: Place | None = Field(description="Null without a job, or if the employer has no building")
+    shift_start: int | None = Field(description="Hour of the day")
+    shift_end: int | None
+    shopping_hour: int

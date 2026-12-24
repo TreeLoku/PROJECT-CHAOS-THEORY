@@ -71,6 +71,7 @@ class AgentDecision(Base):
     __table_args__ = (
         UniqueConstraint("agent_id", "day"),  # one decision per CEO per day, even across crashes
         CheckConstraint("status in ('pending','executed','failed')", name="status"),
+        CheckConstraint("source in ('ai','mock','cached','fallback')", name="source"),
         Index("ix_agent_decisions_world_day", "world_id", "day"),
     )
     id: Mapped[pk]
@@ -85,6 +86,9 @@ class AgentDecision(Base):
     risk_assessment: Mapped[short]
     provider: Mapped[short]
     model: Mapped[short]
+    # ai: a real model answered. mock: the offline strategist, as configured. cached: no new call, the CEO keeps to its
+    # last real decision. fallback: a real model was configured but gave no usable answer; `error` says why.
+    source: Mapped[short] = mapped_column(default="mock")
     used_fallback: Mapped[bool] = mapped_column(default=False)
     error: Mapped[str | None]
     latency_ms: Mapped[int] = mapped_column(default=0)
@@ -122,8 +126,12 @@ class AiCall(Base):
     model: Mapped[short]
     ok: Mapped[bool]
     error: Mapped[str | None]
-    input_tokens: Mapped[int] = mapped_column(default=0)
+    input_tokens: Mapped[int] = mapped_column(default=0)  # all input, including both cache figures
     output_tokens: Mapped[int] = mapped_column(default=0)
+    cache_read_tokens: Mapped[int] = mapped_column(default=0)
+    cache_write_tokens: Mapped[int] = mapped_column(default=0)
     cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), default=Decimal(0))
+    # The provider reported no usage, so tokens and cost are an assumed worst case. They guard the budget and are no measurement.
+    usage_estimated: Mapped[bool] = mapped_column(default=False)
     latency_ms: Mapped[int] = mapped_column(default=0)
     created_at: Mapped[ts]
