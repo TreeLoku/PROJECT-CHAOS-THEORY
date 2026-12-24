@@ -32,6 +32,7 @@ describe.each([60, 600, 4000])("the city plan for %i residents", (population) =>
     for (const s of input.suppliers) expect(plan.places.has(`supplier:${s.id}`)).toBe(true);
     for (const r of input.regions) expect(plan.places.has(`arcade:${r.id}`)).toBe(true);
     for (const r of input.residents) expect(plan.places.get(`home:${r.id}`)?.regionId).toBe(r.region_id);
+    for (const r of input.regions) expect(plan.places.get(`park:${r.id}`)).toMatchObject({ regionId: r.id });
     expect(plan.places.has("bank") && plan.places.has("city_hall")).toBe(true);
     expect(new Set(plan.lots.map((l) => l.key)).size).toBe(plan.lots.length);
   });

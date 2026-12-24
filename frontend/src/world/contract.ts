@@ -8,7 +8,7 @@
 /** Virtual hours since the start of the world, with a fraction. Hour N to N+1 shows what tick N recorded. */
 export type Hours = number;
 
-/** `property:12`, `supplier:3`, `arcade:1`, `bank`, `city_hall`, `home:40`, `home:ceo:2`. */
+/** `property:12`, `supplier:3`, `arcade:1`, `park:1`, `bank`, `city_hall`, `home:40`, `home:ceo:2`. */
 export type PlaceId = string;
 
 export type Point = readonly [x: number, z: number];
@@ -30,6 +30,8 @@ export interface Place {
   /** Centre of the building and the height of its roof, for cameras and labels. */
   centre: Point;
   height: number;
+  /** Only of a park: the way round it, from the door back to the door. */
+  loop?: readonly Point[];
 }
 
 export interface Leg {

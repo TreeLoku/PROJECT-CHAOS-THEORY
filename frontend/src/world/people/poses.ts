@@ -1,9 +1,12 @@
+import type { Schema } from "../../api/client.ts";
 import { mix, smooth } from "./mesh.ts";
 import { restPose, type ArmPose, type Pose, type Triple } from "./rig.ts";
 
 /** What a body can be seen doing. The simulation's activities are mapped onto these in `journeys.ts`. */
 export type Act =
-  | "stand" | "walk" | "sit" | "talk" | "listen" | "work" | "phone" | "think" | "greet" | "celebrate" | "badnews" | "browse" | "read";
+  | "stand" | "walk" | "sit" | "talk" | "listen" | "work" | "phone" | "think" | "greet" | "celebrate" | "badnews" | "browse" | "read" | "drink";
+
+export type Mood = Schema<"Mind">["mood"];
 
 /** How one person moves. Everything is relative to an ordinary walk or stance. */
 export interface Manner {
@@ -59,6 +62,31 @@ export const CEO_MANNERS: Record<string, Manner> = {
   // As even as a machine.
   Adrian: { ...ORDINARY, stride: 1, swing: 0.7, lean: 0, bounce: 0.35, sway: 0.35, stance: 0.8, rest: "tablet", carry: "free", gesture: 0.5, tempo: 1, smile: 0, frown: 0.1 },
 };
+
+/** A mood changes how somebody carries themselves; who they are stays visible. */
+const MOODS: Partial<Record<Mood, Partial<Record<"stride" | "swing" | "lean" | "bounce" | "chin" | "gesture" | "tempo" | "smile" | "frown", number>>>> = {
+  cheerful: { bounce: 1.3, swing: 1.1, chin: -0.03, gesture: 1.1, tempo: 1.1, smile: 0.45 },
+  content: { smile: 0.2 },
+  focused: { lean: 0.02, tempo: 1.05, frown: 0.12 },
+  confident: { stride: 1.05, lean: -0.02, chin: -0.06, gesture: 1.1, smile: 0.12 },
+  restless: { stride: 1.05, swing: 1.2, gesture: 1.1, tempo: 1.3 },
+  lonely: { stride: 0.94, swing: 0.75, bounce: 0.8, chin: 0.09, gesture: 0.8, smile: -0.5, frown: -0.3 },
+  tired: { stride: 0.88, swing: 0.7, lean: 0.06, bounce: 0.5, chin: 0.11, gesture: 0.7, tempo: 0.72, smile: -0.2 },
+  worried: { stride: 0.96, lean: 0.03, chin: 0.06, smile: -0.45, frown: -0.5 },
+  angry: { stride: 1.08, swing: 1.2, lean: 0.035, gesture: 1.2, tempo: 1.25, smile: -0.7, frown: 0.75 },
+  gloomy: { stride: 0.9, swing: 0.65, lean: 0.06, bounce: 0.55, chin: 0.14, gesture: 0.65, tempo: 0.7, smile: -0.8, frown: -0.45 },
+};
+/** These come on top; the others multiply. */
+const ADDED = new Set(["lean", "chin", "smile", "frown"]);
+
+export function inMood(manner: Manner, mood: Mood | null): Manner {
+  const change = mood && MOODS[mood];
+  if (!change) return manner;
+  const out = { ...manner };
+  for (const [key, by] of Object.entries(change) as [keyof typeof change, number][]) out[key] = ADDED.has(key) ? out[key] + by : out[key] * by;
+  if (mood === "angry" && manner.rest !== "tablet") out.rest = "crossed";
+  return out;
+}
 
 const TAU = Math.PI * 2;
 /** A slow wander between -1 and 1 that does not visibly repeat. */
@@ -355,6 +383,15 @@ function read(p: Pose, t: number, m: Manner, seed: number) {
   p.face.frown = m.frown + 0.15;
 }
 
+/** A cup in the right hand, held at the chest and raised now and then. */
+function drink(p: Pose, t: number, m: Manner, seed: number) {
+  stand(p, t, { ...m, rest: "pockets" }, seed, 0.5);
+  const sip = now(t, 6.5, 0.32, seed);
+  hand(p.arms[1], [mix(-0.13, -0.05, sip), mix(-0.06, 0.235, sip), mix(0.24, 0.2, sip)], [0.6, -0.9, -0.1], [-0.1, 0, 0]);
+  p.head[0] += -0.14 * sip;
+  p.head[1] *= 1 - sip;
+}
+
 /**
  * The pose of one person at one moment. `t` is in real seconds since the act began, `phase` counts strides, and `seed`
  * keeps two people from moving in step.
@@ -375,6 +412,7 @@ export function poseOf(act: Act, t: number, m: Manner, seed: number, gait: { pha
     case "celebrate": celebrate(p, t, m, seed); break;
     case "badnews": badnews(p, t, m, seed); break;
     case "browse": browse(p, t, m, seed); break;
+    case "drink": drink(p, t, m, seed); break;
     case "read": read(p, t, m, seed); break;
     default: stand(p, t, m, seed);
   }

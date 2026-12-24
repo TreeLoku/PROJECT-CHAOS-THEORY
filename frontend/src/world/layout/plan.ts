@@ -6,7 +6,7 @@
  * a park, or a stretch of the canal. More residents means more cells, never smaller ones.
  */
 import type { Place, PlaceId, Point, Spot } from "../contract.ts";
-import { add, centroid, dist, heading, inset, lerp, randomFor, scale, sub, unit, type Quad } from "./geometry.ts";
+import { add, centroid, dist, heading, inset, lerp, randomFor, rounded, scale, sub, unit, type Quad } from "./geometry.ts";
 
 export type Trade = "studio" | "workshop" | "factory" | "outlet";
 export type LotKind = Trade | "supplier" | "arcade" | "bank" | "city_hall" | "home" | "garden";
@@ -230,7 +230,7 @@ export function planCity(facts: CityFacts): Plan {
   const south = Math.max(...nodes.map((n) => n[1]));
   return {
     cols, rows, nodes, cells, lots, benches, canalCol, homes, districts, bounds: { west, east, north, south },
-    places: placesOf(lots, homes, benches),
+    places: new Map([...placesOf(lots, homes, benches), ...parksOf(cells, benches, regions)]),
   };
 }
 
@@ -346,7 +346,8 @@ function placesOf(
     const out: Point = [Math.sin(lot.heading), Math.cos(lot.heading)];
     const along: Point = [out[1], -out[0]];
     const at = (side: number, forward: number) => add(lot.front, add(scale(along, side), scale(out, forward)));
-    const reach = lot.width / 2 - 1.5;
+    // In front of a wide hall people stay near the door.
+    const reach = Math.min(8, lot.width / 2 - 1.5);
     const standing = [-0.55, 0.55, -0.85, 0.85].map((k): Spot => ({ at: at(reach * k, 0.75), heading: lot.heading }));
     const place = {
       regionId: lot.regionId, cell: lot.cell, side: Math.cos(lot.heading) < 0 ? "north" as const : "south" as const,
@@ -359,6 +360,27 @@ function placesOf(
     places.set(lot.key, { ...place, id: lot.key });
   }
   return places;
+}
+
+/** One park per district, the one nearest to its square. A district without a green has its square instead. */
+function parksOf(cells: readonly Cell[], benches: readonly Spot[], regions: CityFacts["regions"]): [PlaceId, Place & { cell: number; side: Side }][] {
+  return regions.flatMap((region) => {
+    const own = cells.filter((c) => c.regionId === region.id);
+    const square = own.find((c) => c.use === "square");
+    if (!square) return [];
+    const [cell = square] = own.filter((c) => c.use === "park").sort((a, b) => dist(a.centre, square.centre) - dist(b.centre, square.centre) || a.index - b.index);
+    const [nw, ne, se, sw] = cell.walk;
+    const at = lerp(nw, ne, 0.5);
+    const inward = unit(sub(cell.centre, at));
+    const aside: Point = [inward[1], -inward[0]];
+    const id = `park:${region.id}`;
+    return [[id, {
+      id, regionId: region.id, cell: cell.index, side: "north", door: { at, heading: heading(inward) },
+      standing: [-4, 4, -7, 7].map((k): Spot => ({ at: add(at, scale(aside, k)), heading: heading(inward) })),
+      seats: [...benches].sort((a, b) => dist(a.at, cell.centre) - dist(b.at, cell.centre)).slice(0, 3),
+      centre: cell.centre, height: 3, loop: rounded([at, ne, se, sw, nw, at], 2),
+    }]];
+  });
 }
 
 /** A CEO lives in one of the homes of a district, always the same one for the same district. */

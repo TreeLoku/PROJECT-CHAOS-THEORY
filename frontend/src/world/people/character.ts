@@ -28,13 +28,21 @@ function geometryOf(look: Look, level: number): BufferGeometry {
   return geometry;
 }
 
+type Prop = "tablet" | "phone" | "cup";
+
 /** Things people hold, made in the space of the hand: fingers along -y, palm towards the body. */
-function prop(kind: "tablet" | "phone"): BufferGeometry {
+function prop(kind: Prop): BufferGeometry {
   const mesh = new MeshBuilder();
   const none = () => [[0, 1]] as const;
   if (kind === "phone") {
     mesh.box([0.018, -0.085, 0.004], [0.009, 0.145, 0.07], { color: "#17191d" }, none);
     mesh.box([0.0145, -0.085, 0.004], [0.004, 0.13, 0.06], { color: "#8fd0ff" }, none);
+  } else if (kind === "cup") {
+    // Upright when the forearm points forwards: the cup stands along the direction of the thumb.
+    const upright = new Matrix4().makeRotationX(Math.PI / 2).setPosition(0.047, -0.078, 0.01);
+    const ring = (y: number, r: number) => ({ at: [0, y, 0] as [number, number, number], x: r, front: r });
+    mesh.tube([ring(-0.052, 0.027), ring(0.05, 0.037)], { color: "#f1ece0" }, none, { around: 14, matrix: upright });
+    mesh.tube([ring(0.05, 0.039), ring(0.058, 0.037)], { color: "#3b2a22" }, none, { around: 14, matrix: upright });
   } else {
     mesh.box([-0.034, -0.1, 0.045], [0.009, 0.185, 0.25], { color: "#2b3036" }, none);
     mesh.box([-0.0375, -0.1, 0.045], [0.004, 0.165, 0.228], { color: "#d9ecf5" }, none);
@@ -57,7 +65,7 @@ export class Character {
   readonly rest: readonly Vector3[];
   readonly bones: ThreeBone[];
   private level = 2;
-  private readonly held: { tablet: Mesh; phone: Mesh };
+  private readonly held: Record<Prop, Mesh>;
 
   constructor(readonly look: Look) {
     this.rest = joints(look.build);
@@ -77,7 +85,7 @@ export class Character {
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
     this.mesh.scale.setScalar(look.build.height);
-    const carry = (kind: "tablet" | "phone", bone: number) => {
+    const carry = (kind: Prop, bone: number) => {
       if (!props.has(kind)) props.set(kind, prop(kind));
       const mesh = new Mesh(props.get(kind), personMaterial());
       mesh.castShadow = true;
@@ -85,7 +93,7 @@ export class Character {
       (this.bones[bone] as ThreeBone).add(mesh);
       return mesh;
     };
-    this.held = { tablet: carry("tablet", B.handL), phone: carry("phone", B.handR) };
+    this.held = { tablet: carry("tablet", B.handL), phone: carry("phone", B.handR), cup: carry("cup", B.handR) };
     // A fixed sphere that holds every pose, so three never has to skin the points to cull or to pick.
     this.mesh.boundingSphere = new Sphere(new Vector3(0, 0.95, 0), 1.3);
   }
@@ -113,6 +121,7 @@ export class Character {
 
   /** Shows what belongs in the hands during an act. */
   hold(act: Act, manner: Manner) {
+    this.held.cup.visible = act === "drink";
     this.held.phone.visible = act === "phone";
     this.held.tablet.visible = act === "read" || (act === "walk" && manner.carry === "tablet") || (manner.rest === "tablet" && (act === "stand" || act === "listen"));
   }

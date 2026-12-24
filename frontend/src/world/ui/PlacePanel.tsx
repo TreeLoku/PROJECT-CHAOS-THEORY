@@ -208,6 +208,7 @@ export function PlacePanel({ facts, ...hud }: HudProps & { facts: PlaceFacts | n
           <Facts items={[["Residents", count(facts.residents.length)], ["With a job", count(facts.residents.filter((r) => r.employer).length)]]} />
         </Text>
       );
+    case "park": return <Text><p className="text-muted">Here CEOs run in the morning and take a walk in the evening.</p></Text>;
     default: return <Text><p className="text-muted">Nothing is recorded about this place.</p></Text>;
   }
 }

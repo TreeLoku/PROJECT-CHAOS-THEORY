@@ -1,7 +1,9 @@
 import { Vector3 } from "three";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Walls } from "./FollowCamera.tsx";
-import { clockTime } from "./names.ts";
+import { ceoDay, stepAt, type Ceo, type Outing } from "./journeys.ts";
+import { activity, clockTime } from "./names.ts";
+import { CEO_MANNERS, inMood } from "./poses.ts";
 import { sampleState } from "./sample.ts";
 import { Stage } from "./stage.ts";
 
@@ -49,6 +51,29 @@ describe("Stage", () => {
     });
     expect(longest).toBeGreaterThan(0);
     expect(longest / FRAME).toBeLessThan(12);
+  });
+
+  it("lets nobody jump when the purchases of an hour come in late", () => {
+    const early = new Stage();
+    early.sync({ ...state, city: { ...state.city, purchases: [] } }, map);
+    for (let i = 0; i < 50; i += 1) early.update(start, 0);
+    const last = new Map<string, { x: number; z: number; state: string }>();
+    const buyers = new Set(state.city.purchases.filter((p) => p.tick === start).map((p) => `resident:${p.customer_id}`));
+    let [longest, shoppers] = [0, 0];
+    const watch = () => {
+      for (const key of buyers) {
+        const p = early.people.get(key)!;
+        const before = last.get(key);
+        if (before && before.state !== "ride" && p.state !== "ride") longest = Math.max(longest, Math.hypot(p.x - before.x, p.z - before.z));
+        last.set(key, { x: p.x, z: p.z, state: p.state });
+      }
+    };
+    const time = run(early, start, 15, watch);
+    early.sync(state, map);
+    run(early, time, 40, watch);
+    for (const key of buyers) if (early.people.get(key)!.step?.doing === "shop") shoppers += 1;
+    expect(shoppers).toBeGreaterThan(0);
+    expect(longest / FRAME).toBeLessThan(14);
   });
 
   it("stands still while the world is paused", () => {
@@ -124,5 +149,77 @@ describe("Walls", () => {
 describe("names", () => {
   it("writes a virtual time as a clock", () => {
     expect(clockTime(3 * 24 + 9.5)).toBe("09:30");
+  });
+});
+
+describe("private life", () => {
+  const { state: plain, map } = sampleState(20, 3, 6);
+  const region = 1;
+  const outing = (start_hour: number, end_hour: number, activity: Outing["activity"], place: string, other: number | null = null): Outing => (
+    { start_hour, end_hour, activity, place, with_company_id: other, reason: "I want to" });
+  const mind = (day: number, today: Outing[], mood: "calm" | "gloomy" = "calm") => ({ day, mood, today, feelings: [], thoughts: [], goal: null }) as unknown as NonNullable<Ceo["mind"]>;
+  const plans: Record<number, Outing[]> = {
+    1: [outing(6, 7, "run", `park:${region}`), outing(19, 20, "walk", `park:${region}`, 2)],
+    2: [outing(7, 8, "coffee", `arcade:${region}`), outing(19, 20, "walk", `park:${region}`, 1)],
+    3: [outing(20, 23, "drinks", `arcade:${region}`, 4)],
+    4: [outing(6, 8, "sleep_in", "home:ceo:4"), outing(20, 23, "drinks", `arcade:${region}`, 3)],
+  };
+  const ceos = plain.city.ceos.map((c) => ({ ...c, home_region_id: region, visits: [], mood: null, mood_event: null, mind: mind(2, plans[c.id] ?? []) }));
+  const state = { ...plain, city: { ...plain.city, ceos } };
+  const begin = (hour: number) => {
+    const stage = new Stage();
+    stage.sync(state, map);
+    for (let i = 0; i < 50; i += 1) stage.update(48 + hour, 0);
+    return stage;
+  };
+
+  it("runs round the park and comes back to where it began", () => {
+    const stage = begin(5);
+    const [door, seen] = [map.place(`park:${region}`)!.door.at, [] as number[]];
+    run(stage, 53, 125, (time) => {
+      if (time > 54.05 && time < 54.95) {
+        expect(stage.people.get("ceo:1")!.state).toBe("walk");
+        seen.push(Math.hypot(stage.pose("ceo:1")!.x - door[0], stage.pose("ceo:1")!.z - door[1]));
+      }
+      if (Math.abs(time - 55) < HOURS_PER_FRAME) expect(Math.hypot(stage.pose("ceo:1")!.x - door[0], stage.pose("ceo:1")!.z - door[1])).toBeLessThan(4);
+    });
+    expect(Math.max(...seen)).toBeGreaterThan(25);
+  });
+
+  it("lets two friends walk side by side", () => {
+    const stage = begin(18.5);
+    let side = 0;
+    run(stage, 66.5, 85, (time) => {
+      if (time < 67.2) return;
+      const [a, b] = [stage.pose("ceo:1")!, stage.pose("ceo:2")!];
+      expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan(2);
+      side += 1;
+    });
+    expect(side).toBeGreaterThan(500);
+  });
+
+  it("does not end an evening when the plan of the next day arrives an hour before midnight", () => {
+    const stage = begin(21);
+    run(stage, 69, 119);
+    expect(stage.people.get("ceo:3")!.step).toMatchObject({ doing: "leisure", other: 4 });
+    stage.sync({ ...state, city: { ...state.city, tick: 71, ceos: ceos.map((c) => ({ ...c, mind: mind(3, []) })) } }, map);
+    const before = stage.pose("ceo:3")!;
+    run(stage, 71, 0.5);
+    const after = stage.pose("ceo:3")!;
+    expect(stage.people.get("ceo:3")!.step).toMatchObject({ doing: "travel", place: "home:ceo:3" });
+    expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeLessThan(8);
+  });
+
+  it("says what they do, and with whom", () => {
+    const steps = ceoDay(ceos[2]!, state.city, 60, map);
+    expect(activity(steps.find((s) => s.doing === "leisure")!, state.city, 69)).toBe("Out for drinks with Victor");
+    expect(activity(stepAt(ceoDay(ceos[3]!, state.city, 60, map), 55)!, state.city, 55)).toBe("Sleeping in");
+  });
+
+  it("changes how somebody walks with their mood, and leaves who they are", () => {
+    const [plainWalk, gloomy] = [inMood(CEO_MANNERS.Charlotte!, "calm"), inMood(CEO_MANNERS.Charlotte!, "gloomy")];
+    expect(plainWalk).toEqual(CEO_MANNERS.Charlotte);
+    expect(gloomy.stride).toBeLessThan(plainWalk.stride);
+    expect(gloomy.rest).toBe(plainWalk.rest);
   });
 });

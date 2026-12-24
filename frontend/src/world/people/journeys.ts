@@ -10,8 +10,9 @@ import type { CityState, Resident } from "../data.ts";
 export type Visit = Schema<"Visit">;
 export type Ceo = Schema<"CityCeo">;
 export type Purchase = Schema<"CityPurchase">;
+export type Outing = Schema<"Outing">;
 
-export type Doing = "home" | "work" | "visit" | "host" | "shop" | "travel";
+export type Doing = "home" | "work" | "visit" | "host" | "shop" | "leisure" | "travel";
 
 export interface Step {
   start: Hours;
@@ -23,7 +24,9 @@ export interface Step {
   from: PlaceId | null;
   visit: Visit | null;
   purchase: Purchase | null;
-  /** The other CEO at a meeting. */
+  /** The private plan of a CEO that this step belongs to. */
+  outing: Outing | null;
+  /** The other CEO at a meeting, or on an evening out. */
   other: number | null;
 }
 
@@ -62,6 +65,7 @@ interface Stay {
   backBy?: Hours;
   visit?: Visit;
   purchase?: Purchase;
+  outing?: Outing;
   other?: number | null;
 }
 
@@ -82,13 +86,13 @@ function giveWay(ordinary: readonly Stay[], fixed: readonly Stay[]): Stay[] {
 /** Joins stays into a day from `from` to `to` that starts and ends at home, with a journey wherever the place changes. */
 function weave(stays: readonly Stay[], home: PlaceId, from: Hours, to: Hours, map: WorldMap, longest: Hours): Step[] {
   const steps: Step[] = [];
-  const blank = { visit: null, purchase: null, other: null };
+  const blank = { visit: null, purchase: null, outing: null, other: null };
   const push = (step: Step) => {
     if (step.end - step.start > 1e-9) steps.push(step);
   };
   let here: Stay = { start: from, end: from, doing: "home", place: home, fixed: false };
   const stay = (s: Stay, start: Hours, end: Hours) =>
-    push({ start, end, doing: s.doing, place: s.place, from: null, visit: s.visit ?? null, purchase: s.purchase ?? null, other: s.other ?? null });
+    push({ start, end, doing: s.doing, place: s.place, from: null, visit: s.visit ?? null, purchase: s.purchase ?? null, outing: s.outing ?? null, other: s.other ?? null });
 
   let since = from;
   const goTo = (next: Stay) => {
@@ -111,7 +115,7 @@ function weave(stays: readonly Stay[], home: PlaceId, from: Hours, to: Hours, ma
     leave = Math.max(leave, since);
     arrive = Math.max(arrive, leave + 1e-3);
     stay(here, since, leave);
-    push({ start: leave, end: arrive, doing: "travel", place: next.place, from: here.place, ...blank, visit: next.visit ?? null, purchase: next.purchase ?? null, other: next.other ?? null });
+    push({ start: leave, end: arrive, doing: "travel", place: next.place, from: here.place, ...blank, visit: next.visit ?? null, purchase: next.purchase ?? null, outing: next.outing ?? null, other: next.other ?? null });
     since = arrive;
     here = next;
   };
@@ -136,11 +140,14 @@ function weave(stays: readonly Stay[], home: PlaceId, from: Hours, to: Hours, ma
 
 const dayStart = (time: Hours) => Math.floor(time / 24) * 24;
 
+/** When the page first knew of a purchase. Nobody can be shown setting out for it before that. */
+export type HeardOf = (purchase: Purchase) => Hours;
+
 /**
  * A shopping trip belongs to the hour of the purchase and the next one, which is as long as the API reports it. Somebody who bought
  * in several shops within the hour is seen in one of them, the one where they spent most: nobody can walk past all of them in time.
  */
-function shopping(purchases: readonly Purchase[], day: Hours, map: WorldMap): Stay[] {
+function shopping(purchases: readonly Purchase[], day: Hours, map: WorldMap, heard: HeardOf): Stay[] {
   const main = new Map<number, Purchase & { place: string }>();
   for (const p of purchases) {
     if (p.place === null || dayStart(p.tick) !== day || map.place(p.place) === null) continue;
@@ -148,10 +155,10 @@ function shopping(purchases: readonly Purchase[], day: Hours, map: WorldMap): St
     if (!other || Number(p.amount) > Number(other.amount)) main.set(p.tick, p as Purchase & { place: string });
   }
   return [...main.values()].sort((a, b) => a.tick - b.tick).map((purchase): Stay => (
-    { start: purchase.tick + 0.8, end: purchase.tick + 1.2, doing: "shop", place: purchase.place, fixed: true, purchase, notBefore: purchase.tick + 0.04, backBy: purchase.tick + 1.97 }));
+    { start: purchase.tick + 0.8, end: purchase.tick + 1.2, doing: "shop", place: purchase.place, fixed: true, purchase, notBefore: purchase.tick + Math.min(0.6, Math.max(0.04, heard(purchase) - purchase.tick)), backBy: purchase.tick + 1.97 }));
 }
 
-export function residentDay(resident: Resident, purchases: readonly Purchase[], time: Hours, map: WorldMap): Step[] {
+export function residentDay(resident: Resident, purchases: readonly Purchase[], time: Hours, map: WorldMap, heard: HeardOf = (p) => p.tick): Step[] {
   const day = dayStart(time);
   const home = `home:${resident.id}`;
   const work: Stay[] = [];
@@ -160,7 +167,7 @@ export function residentDay(resident: Resident, purchases: readonly Purchase[], 
     // Not everybody is at the door on the stroke of the hour.
     work.push({ start: day + start - 0.12 * trait(resident.id, 1), end: day + end + 0.03 * trait(resident.id, 2), doing: "work", place: workplace, fixed: false });
   }
-  return weave(giveWay(work, shopping(purchases, day, map)), home, day, day + 24, map, LONGEST_COMMUTE - 0.12);
+  return weave(giveWay(work, shopping(purchases, day, map, heard)), home, day, day + 24, map, LONGEST_COMMUTE - 0.12);
 }
 
 /** Who receives the other: the one whose company is in the building. Elsewhere the first of the two, as long as both agree. */
@@ -189,14 +196,30 @@ function appointments(ceo: Ceo, city: CityState, day: Hours, map: WorldMap): Sta
   return kept.sort((a, b) => a.start - b.start);
 }
 
-export function ceoDay(ceo: Ceo, city: CityState, time: Hours, map: WorldMap): Step[] {
+/** What the CEO planned for this day outside office hours. The plan of a day is made in the last hour of the day before. */
+export function outingsOf(ceo: Ceo, time: Hours): readonly Outing[] {
+  return ceo.mind && ceo.mind.day * 24 === dayStart(time) ? ceo.mind.today : [];
+}
+
+function leisure(outings: readonly Outing[], ceo: Ceo, city: CityState, day: Hours, map: WorldMap, taken: readonly Stay[]): Stay[] {
+  const home = `home:ceo:${ceo.id}`;
+  return outings.map((outing): Stay => {
+    const other = city.ceos.find((c) => outing.with_company_id !== null && c.company_id === outing.with_company_id)?.id ?? null;
+    const doing = outing.place === home ? "home" : outing.place.startsWith("property:") ? "work" : "leisure";
+    return { start: day + outing.start_hour, end: day + outing.end_hour, doing, place: outing.place, fixed: true, outing, other };
+  }).filter((o) => map.place(o.place) !== null && taken.every((t) => t.end <= o.start || t.start >= o.end));
+}
+
+export function ceoDay(ceo: Ceo, city: CityState, time: Hours, map: WorldMap, outings = outingsOf(ceo, time)): Step[] {
   const day = dayStart(time);
   const company = city.companies.find((c) => c.id === ceo.company_id);
   const office = company?.home_property_id && company.status !== "bankrupt" && company.status !== "acquired" ? `property:${company.home_property_id}` : null;
   const work: Stay[] = office && map.place(office)
     ? [{ start: day + 7.6 + trait(ceo.id, 3), end: day + 17.7 + 1.6 * trait(ceo.id, 4), doing: "work", place: office, fixed: false }]
     : [];
-  return weave(giveWay(work, appointments(ceo, city, day, map)), `home:ceo:${ceo.id}`, day, day + 24, map, 3);
+  const visits = appointments(ceo, city, day, map);
+  const fixed = [...visits, ...leisure(outings, ceo, city, day, map, visits)].sort((a, b) => a.start - b.start);
+  return weave(giveWay(work, fixed), `home:ceo:${ceo.id}`, day, day + 24, map, 3);
 }
 
 export function stepAt(steps: readonly Step[], time: Hours): Step | null {

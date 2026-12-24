@@ -83,6 +83,7 @@ export function placeName(state: CityState, place: PlaceId): string {
     case "property": return state.properties.find((p) => p.id === id)?.name ?? "Unknown building";
     case "supplier": return state.suppliers.find((s) => s.id === id)?.name ?? "Unknown supplier";
     case "arcade": return `Arcade, ${regionName(state, id)}`;
+    case "park": return `Park in ${regionName(state, id)}`;
     case "bank": return "Bank of Novara";
     case "city_hall": return "City hall";
     case "homes": return `Homes, ${regionName(state, id)}`;
@@ -95,7 +96,7 @@ export type PlaceFacts =
   | { kind: "property"; property: Schema<"CityProperty">; company: Company | undefined }
   | { kind: "supplier"; supplier: Schema<"CitySupplier"> }
   | { kind: "arcade"; region: Schema<"RegionOut"> }
-  | { kind: "bank" | "city_hall" }
+  | { kind: "bank" | "city_hall" | "park" }
   | { kind: "homes"; region: Schema<"RegionOut">; residents: readonly Resident[] };
 
 export function placeFacts({ city: state, residents }: PeopleState, city: City, place: PlaceId): PlaceFacts | null {
@@ -112,7 +113,7 @@ export function placeFacts({ city: state, residents }: PeopleState, city: City, 
     const region = state.regions.find((r) => r.id === id);
     return region ? { kind, region } : null;
   }
-  if (kind === "bank" || kind === "city_hall") return { kind };
+  if (kind === "bank" || kind === "city_hall" || kind === "park") return { kind };
   if (kind !== "home" && kind !== "homes") return null;
   // A single home is one of the flats in a building; the building is what stands in the street.
   const at = city.place(place);
